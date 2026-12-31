@@ -15,7 +15,7 @@
     <meta property="og:image" content="https://wwwaang3.github.io/pulsevault-usdg/media/01-treasury-studio.jpg" />
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="twitter:title" content="PulseVault USDG — Arbitrum &amp; Robinhood Chain Treasury Vault" />
-    <meta name="twitter:description" content="Paxos USDG programmable treasury, milestone streaming escrow &amp; zero-contagion freeze quarantine. 17 Foundry suites + 5 invariants + live RPC telemetry." />
+    <meta name="twitter:description" content="Paxos USDG programmable treasury, milestone streaming escrow &amp; zero-contagion freeze quarantine. 42 unit/fuzz tests + 7 invariants (12,288 calls) + 24 SDK tests." />
     <meta name="twitter:image" content="https://wwwaang3.github.io/pulsevault-usdg/media/01-treasury-studio.jpg" />
     <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23070b14'/%3E%3Cpath d='M16 4L27 9V17C27 23 22 27 16 29C10 27 5 23 5 17V9L16 4Z' stroke='%2334d399' stroke-width='2.2' fill='%2310b981' fill-opacity='.2'/%3E%3Cpath d='M9 17H13L15 12L17.5 21L19.5 17H23' stroke='%2338bdf8' stroke-width='2' stroke-linecap='round' fill='none'/%3E%3C/svg%3E" />
     <link rel="stylesheet" href="./styles.css" />
@@ -64,7 +64,7 @@
           </div>
           <div class="stat">
             <span class="stat-label">Foundry Proofs</span>
-            <strong class="stat-val">16+5 PASS</strong>
+            <strong class="stat-val">42+7 PASS</strong>
           </div>
           <div class="stat">
             <span class="stat-label">Solvency Invariant</span>
@@ -308,11 +308,11 @@
                 </thead>
                 <tbody>
                   <tr><td>Unit: <code>MockUSDG</code> (EIP-2612, freeze, wipe, Ownable2Step)</td><td>3 tests</td><td class="c-green">PASS</td></tr>
-                  <tr><td>Unit: <code>USDGTreasuryVault</code> (offset, permit, freeze, EIP-712)</td><td>7 tests</td><td class="c-green">PASS</td></tr>
-                  <tr><td>Unit: <code>MilestoneStreamEscrow</code> (cliff, dispute, quarantine)</td><td>3 tests</td><td class="c-green">PASS</td></tr>
-                  <tr><td>Unit: <code>RobinhoodChainAdapter</code> (4 profiles, staticcall)</td><td>1 test</td><td class="c-green">PASS</td></tr>
-                  <tr><td>Fuzz: <code>ZeroRoundingTheft</code> + <code>CancelConservation</code></td><td>2 × 512 = 1,024 runs</td><td class="c-green">PASS</td></tr>
-                  <tr><td>Invariant: <code>StdInvariant</code> (solvency, supply, peg, buckets)</td><td>5 invariants / 4,096 calls</td><td class="c-green">PASS (0 reverts)</td></tr>
+                  <tr><td>Unit: <code>USDGTreasuryVault</code> (offset, permit, freeze bypass, pause, EIP-712)</td><td>21 tests</td><td class="c-green">PASS</td></tr>
+                  <tr><td>Unit: <code>MilestoneStreamEscrow</code> (cliff, dispute, cancel, freeze, permit)</td><td>8 tests</td><td class="c-green">PASS</td></tr>
+                  <tr><td>Unit: <code>SecurityPrimitives</code> + <code>RobinhoodChainAdapter</code> (reentrancy, EOA, 2-step)</td><td>5 tests</td><td class="c-green">PASS</td></tr>
+                  <tr><td>Fuzz: rounding, epoch cap, vesting, cancel, zero-sum dispute</td><td>5 × 512 = 2,560 runs</td><td class="c-green">PASS</td></tr>
+                  <tr><td>Invariant: <code>StdInvariant</code> (solvency, supply, shares, quarantine, peg)</td><td>7 invariants / 12,288 calls</td><td class="c-green">PASS (0 reverts)</td></tr>
                 </tbody>
               </table>
             </div>
@@ -321,7 +321,7 @@
           <div class="card">
             <div class="card-head">
               <h2>TypeScript SDK Verification (<code>node --test</code>)</h2>
-              <span class="chip chip-cyan">7/7 PASS · strict tsc</span>
+              <span class="chip chip-cyan">24/24 PASS · strict tsc</span>
             </div>
             <div class="table-wrap">
               <table>
@@ -329,13 +329,13 @@
                   <tr><th>Module Check</th><th>Assertion</th><th>Result</th></tr>
                 </thead>
                 <tbody>
-                  <tr><td><code>parseUsdg</code> / <code>formatUsdg</code></td><td>Exact 6-decimal rounding &amp; bounds</td><td class="c-green">PASS</td></tr>
-                  <tr><td>Virtual-offset share math</td><td>Blocks 500k donation attack</td><td class="c-green">PASS</td></tr>
-                  <tr><td><code>simulateRunway</code></td><td>Exact month-2 depletion &amp; tiers</td><td class="c-green">PASS</td></tr>
-                  <tr><td><code>computeLiquidityStressCurve</code></td><td>1.000000 peg under 80% shock</td><td class="c-green">PASS</td></tr>
-                  <tr><td><code>evaluateBurnAlerts</code></td><td>CAP_BREACH / CRITICAL / OK</td><td class="c-green">PASS</td></tr>
-                  <tr><td><code>buildEscrowScheduleJson</code></td><td>Deterministic calldata JSON</td><td class="c-green">PASS</td></tr>
-                  <tr><td><code>CHAIN_PROFILES</code></td><td>42161, 421614, 4663, 46630</td><td class="c-green">PASS</td></tr>
+                  <tr><td><code>parseUsdg</code> / <code>formatUsdg</code></td><td>Exact 6-decimal rounding, negatives &amp; bounds</td><td class="c-green">PASS</td></tr>
+                  <tr><td>Virtual-offset share math</td><td>Blocks 500k donation &amp; negative inputs</td><td class="c-green">PASS</td></tr>
+                  <tr><td><code>simulateRunway</code></td><td>Depletion tiers, boundaries &amp; guards</td><td class="c-green">PASS</td></tr>
+                  <tr><td><code>simulateMonteCarloRunway</code></td><td>Seeded PRNG, shocks, freeze events, volatility</td><td class="c-green">PASS</td></tr>
+                  <tr><td><code>simulateFrozenHaircut</code></td><td>Quarantine peg vs wipe shortfall</td><td class="c-green">PASS</td></tr>
+                  <tr><td><code>computeEscrowVestedAt</code></td><td>Exact cliff/end seconds &amp; bounds</td><td class="c-green">PASS</td></tr>
+                  <tr><td>Stress, alerts &amp; schedule JSON</td><td>0-pool, WARN/CRITICAL, 16-ms &amp; NaN checks</td><td class="c-green">PASS</td></tr>
                 </tbody>
               </table>
             </div>
@@ -378,7 +378,7 @@
           <div class="card">
             <div class="card-head">
               <h2>Feb 8, 2027 · 1-Command Testnet Deploy Guide</h2>
-              <span class="chip chip-amber">Dry-Run: 6,384,606 Gas</span>
+              <span class="chip chip-amber">Dry-Run: 6,746,313 Gas</span>
             </div>
             <p class="hint">
               Arbitrum Open House São Paulo submissions open <strong>2027-02-08T03:01Z</strong>. Use free faucet ETH only (never commit <code>.env</code>):

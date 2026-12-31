@@ -177,9 +177,10 @@ contract USDGTreasuryVault is Ownable2StepLite, ReentrancyGuardLite {
         shares = convertToShares(assets);
         if (shares == 0 || shares < minShares) revert SlippageExceeded();
 
-        SafeUSDGLib.safeTransferFrom(address(usdg), msg.sender, address(this), assets);
+        // CEI: update share accounting before external token pull to close read-only reentrancy windows.
         totalShares += shares;
         shareBalance[receiver] += shares;
+        SafeUSDGLib.safeTransferFrom(address(usdg), msg.sender, address(this), assets);
         emit Deposited(msg.sender, receiver, assets, shares);
     }
 
@@ -192,7 +193,7 @@ contract USDGTreasuryVault is Ownable2StepLite, ReentrancyGuardLite {
         uint8 v,
         bytes32 r,
         bytes32 s
-    ) external returns (uint256 shares) {
+    ) external whenNotPaused returns (uint256 shares) {
         if (usdg.allowance(msg.sender, address(this)) < assets) {
             try usdg.permit(msg.sender, address(this), assets, deadline, v, r, s) {} catch {
                 // Swallow only if a third party frontran the identical permit and allowance is now set.
@@ -204,6 +205,7 @@ contract USDGTreasuryVault is Ownable2StepLite, ReentrancyGuardLite {
 
     /// @notice Redeems LP shares. If `receiver` (or caller) is Paxos-frozen, assets move cleanly into
     ///         non-transferable `quarantined[receiver]` so healthy LP share price and accounting never break.
+    ///         A frozen caller cannot redirect shares to a different (unfrozen) receiver to evade compliance.
     function redeem(uint256 shares, address receiver, uint256 minAssets)
         external
         nonReentrant
@@ -215,8 +217,11 @@ contract USDGTreasuryVault is Ownable2StepLite, ReentrancyGuardLite {
         uint256 bal = shareBalance[msg.sender];
         if (bal < shares) revert InsufficientShares();
 
+        bool callerFrozen = SafeUSDGLib.isFrozenSafe(address(usdg), msg.sender);
+        if (callerFrozen && receiver != msg.sender) revert AccountStillFrozen();
+
         assets = convertToAssets(shares);
-        if (assets < minAssets) revert SlippageExceeded();
+        if (assets == 0 || assets < minAssets) revert SlippageExceeded();
 
         // CEI: burn shares first
         unchecked {
@@ -224,8 +229,8 @@ contract USDGTreasuryVault is Ownable2StepLite, ReentrancyGuardLite {
         }
         totalShares -= shares;
 
-        bool frozen = SafeUSDGLib.isFrozenSafe(address(usdg), receiver)
-            || SafeUSDGLib.isFrozenSafe(address(usdg), msg.sender)
+        bool frozen = callerFrozen
+            || SafeUSDGLib.isFrozenSafe(address(usdg), receiver)
             || SafeUSDGLib.isPausedSafe(address(usdg));
 
         if (frozen || !SafeUSDGLib.tryTransfer(address(usdg), receiver, assets)) {
@@ -243,10 +248,10 @@ contract USDGTreasuryVault is Ownable2StepLite, ReentrancyGuardLite {
         if (bucketId >= BUCKET_COUNT) revert InvalidBucket();
         if (amount == 0) revert ZeroAmount();
 
-        // Increment accounting before/with transfer so `lpAssets()` remains unchanged.
-        SafeUSDGLib.safeTransferFrom(address(usdg), msg.sender, address(this), amount);
+        // CEI: increment bucket accounting before external pull so `lpAssets()` never sees a transient spike.
         _buckets[bucketId].balance += amount;
         totalBucketBalances += amount;
+        SafeUSDGLib.safeTransferFrom(address(usdg), msg.sender, address(this), amount);
         emit BucketFunded(bucketId, msg.sender, amount);
     }
 
@@ -255,7 +260,9 @@ contract USDGTreasuryVault is Ownable2StepLite, ReentrancyGuardLite {
         onlyOwner
         whenNotPaused
     {
-        if (fromBucket >= BUCKET_COUNT || toBucket >= BUCKET_COUNT) revert InvalidBucket();
+        if (fromBucket >= BUCKET_COUNT || toBucket >= BUCKET_COUNT || fromBucket == toBucket) {
+            revert InvalidBucket();
+        }
         if (amount == 0) revert ZeroAmount();
         if (_buckets[fromBucket].balance < amount) revert InsufficientBucketBalance();
 
@@ -273,7 +280,7 @@ contract USDGTreasuryVault is Ownable2StepLite, ReentrancyGuardLite {
         BucketConfig storage b = _buckets[bucketId];
         b.epochDuration = epochDuration;
         b.epochCap = epochCap;
-        if (block.timestamp >= b.epochStart + epochDuration) {
+        if (block.timestamp >= b.epochStart && block.timestamp - b.epochStart >= epochDuration) {
             b.epochStart = block.timestamp;
             b.epochSpent = 0;
         }
@@ -349,7 +356,7 @@ contract USDGTreasuryVault is Ownable2StepLite, ReentrancyGuardLite {
         BucketConfig storage b = _buckets[bucketId];
         if (b.balance < total) revert InsufficientBucketBalance();
 
-        if (block.timestamp >= b.epochStart + b.epochDuration) {
+        if (block.timestamp >= b.epochStart && block.timestamp - b.epochStart >= b.epochDuration) {
             b.epochStart = block.timestamp;
             b.epochSpent = 0;
         }

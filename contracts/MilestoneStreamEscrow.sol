@@ -113,8 +113,6 @@ contract MilestoneStreamEscrow is ReentrancyGuardLite {
         uint256 totalDeposit = linearAmount + milestoneTotal;
         if (totalDeposit == 0) revert ZeroAmount();
 
-        SafeUSDGLib.safeTransferFrom(address(usdg), msg.sender, address(this), totalDeposit);
-
         streamId = nextStreamId++;
         Stream storage s = _streams[streamId];
         s.funder = msg.sender;
@@ -132,6 +130,9 @@ contract MilestoneStreamEscrow is ReentrancyGuardLite {
         }
 
         totalReserved += totalDeposit;
+
+        // CEI: persist stream state and reserve balance before external token pull.
+        SafeUSDGLib.safeTransferFrom(address(usdg), msg.sender, address(this), totalDeposit);
 
         emit StreamCreated(
             streamId,
@@ -160,10 +161,19 @@ contract MilestoneStreamEscrow is ReentrancyGuardLite {
         bytes32 r,
         bytes32 s
     ) external returns (uint256 streamId) {
+        if (recipient == address(0) || arbiter == address(0)) revert ZeroAddress();
+        if (endTime <= startTime || cliffTime < startTime || cliffTime > endTime) {
+            revert InvalidSchedule();
+        }
+        if (milestoneAmounts.length > 16) revert InvalidSchedule();
+
         uint256 total = linearAmount;
         for (uint256 i = 0; i < milestoneAmounts.length; i++) {
+            if (milestoneAmounts[i] == 0) revert ZeroAmount();
             total += milestoneAmounts[i];
         }
+        if (total == 0) revert ZeroAmount();
+
         if (usdg.allowance(msg.sender, address(this)) < total) {
             try usdg.permit(msg.sender, address(this), total, deadline, v, r, s) {} catch {
                 if (usdg.allowance(msg.sender, address(this)) < total) revert InvalidSignature();

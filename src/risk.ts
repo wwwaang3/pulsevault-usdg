@@ -173,13 +173,78 @@ export function convertToAssets(shares: bigint, lpAssets: bigint, totalShares: b
   return (shares * (lpAssets + VIRTUAL_OFFSET)) / (totalShares + VIRTUAL_OFFSET);
 }
 
+export interface MonteCarloOptions {
+  simulations?: number;
+  horizonMonths?: number;
+  burnVolatilityPct?: number; // e.g., 15 => ±15% monthly burn noise
+  inflowVolatilityPct?: number; // e.g., 25 => ±25% monthly inflow noise
+  seed?: number;
+  freezeShockProbPerMonth?: number; // 0..1 probability of a freeze haircut event each month
+  freezeHaircutPct?: number; // 0..100 fraction of liquid USDG locked on freeze event
+  shockDrawdownPct?: number; // 0..100 one-time drawdown shock
+  shockMonth?: number; // 1..horizonMonths
+}
+
+export interface MonteCarloReport {
+  seed: number;
+  simulations: number;
+  horizonMonths: number;
+  p10RunwayMonths: number;
+  p50RunwayMonths: number;
+  p90RunwayMonths: number;
+  p10EndingUsdg: bigint;
+  p50EndingUsdg: bigint;
+  p90EndingUsdg: bigint;
+  depletionProbabilityPct: number;
+  avgMaxDrawdownBps: number;
+}
+
+export interface FrozenHaircutResult {
+  totalPoolUsdg: bigint;
+  frozenUsdg: bigint;
+  quarantinedUsdg: bigint;
+  wipedLossUsdg: bigint;
+  healthyRemainingUsdg: bigint;
+  reservedLiabilitiesUsdg: bigint;
+  shortfallUsdg: bigint;
+  solvencyHealthy: boolean;
+  healthyLpSharePriceMicro: bigint;
+}
+
+export function createSeededRng(seed: number): () => number {
+  if (!Number.isFinite(seed)) {
+    throw new Error("PRNG seed must be finite");
+  }
+  let state = seed >>> 0;
+  return () => {
+    state = (state + 0x6d2b79f5) >>> 0;
+    let t = Math.imul(state ^ (state >>> 15), 1 | state);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+function assertFiniteInRange(val: number, label: string, min: number, max: number): void {
+  if (!Number.isFinite(val) || val < min || val > max) {
+    throw new Error(`${label} must be finite in ${min}..${max}, got ${val}`);
+  }
+}
+
 export function simulateRunway(
   buckets: readonly BucketState[],
   monthlyInflowUsdg: bigint = 0n,
   horizonMonths = 24
 ): RunwayReport {
-  if (horizonMonths <= 0 || horizonMonths > 120) {
-    throw new Error("horizonMonths must be in 1..120");
+  if (!Number.isInteger(horizonMonths) || horizonMonths <= 0 || horizonMonths > 120) {
+    throw new Error("horizonMonths must be an integer in 1..120");
+  }
+  if (monthlyInflowUsdg < 0n) {
+    throw new Error("monthlyInflowUsdg must be non-negative");
+  }
+  for (const b of buckets) {
+    if (b.balanceUsdg < 0n || b.monthlyBurnUsdg < 0n || b.epochCapUsdg < 0n || b.epochSpentUsdg < 0n) {
+      throw new Error(`Negative balance or burn in bucket ${b.name}`);
+    }
   }
   const totalLiquidUsdg = buckets.reduce((acc, b) => acc + b.balanceUsdg, 0n);
   const grossMonthlyBurn = buckets.reduce((acc, b) => acc + b.monthlyBurnUsdg, 0n);
@@ -227,6 +292,215 @@ export function simulateRunway(
   };
 }
 
+export function simulateMonteCarloRunway(
+  buckets: readonly BucketState[],
+  monthlyInflowUsdg: bigint = 0n,
+  options: MonteCarloOptions = {}
+): MonteCarloReport {
+  const simulations = options.simulations ?? 500;
+  const horizonMonths = options.horizonMonths ?? 24;
+  const burnVolatilityPct = options.burnVolatilityPct ?? 10;
+  const inflowVolatilityPct = options.inflowVolatilityPct ?? 15;
+  const seed = options.seed ?? 20270208;
+  const freezeShockProbPerMonth = options.freezeShockProbPerMonth ?? 0;
+  const freezeHaircutPct = options.freezeHaircutPct ?? 0;
+  const shockDrawdownPct = options.shockDrawdownPct ?? 0;
+  const shockMonth = options.shockMonth ?? 0;
+
+  if (!Number.isInteger(simulations) || simulations <= 0 || simulations > 5000) {
+    throw new Error("simulations must be an integer in 1..5000");
+  }
+  if (!Number.isInteger(horizonMonths) || horizonMonths <= 0 || horizonMonths > 120) {
+    throw new Error("horizonMonths must be an integer in 1..120");
+  }
+  if (monthlyInflowUsdg < 0n) {
+    throw new Error("monthlyInflowUsdg must be non-negative");
+  }
+  for (const b of buckets) {
+    if (b.balanceUsdg < 0n || b.monthlyBurnUsdg < 0n) {
+      throw new Error(`Negative balance or burn in bucket ${b.name}`);
+    }
+  }
+  assertFiniteInRange(burnVolatilityPct, "burnVolatilityPct", 0, 100);
+  assertFiniteInRange(inflowVolatilityPct, "inflowVolatilityPct", 0, 100);
+  assertFiniteInRange(freezeShockProbPerMonth, "freezeShockProbPerMonth", 0, 1);
+  assertFiniteInRange(freezeHaircutPct, "freezeHaircutPct", 0, 100);
+  assertFiniteInRange(shockDrawdownPct, "shockDrawdownPct", 0, 100);
+  if (shockDrawdownPct > 0 && (!Number.isInteger(shockMonth) || shockMonth < 1 || shockMonth > horizonMonths)) {
+    throw new Error("shockMonth must be an integer in 1..horizonMonths when shockDrawdownPct > 0");
+  }
+
+  const startLiquid = buckets.reduce((acc, b) => acc + b.balanceUsdg, 0n);
+  const baseBurn = buckets.reduce((acc, b) => acc + b.monthlyBurnUsdg, 0n);
+  const rng = createSeededRng(seed);
+
+  const runways: number[] = [];
+  const endings: bigint[] = [];
+  let depletedCount = 0;
+  let totalMaxDrawdownBps = 0;
+
+  const shockBps = BigInt(Math.round(shockDrawdownPct * 100));
+  const freezeBps = BigInt(Math.round(freezeHaircutPct * 100));
+
+  for (let s = 0; s < simulations; s++) {
+    let rem = startLiquid;
+    let peak = startLiquid;
+    let maxDrawdownBps = 0;
+    let depletedAt: number | null = null;
+
+    for (let m = 1; m <= horizonMonths; m++) {
+      if (shockDrawdownPct > 0 && m === shockMonth && rem > 0n) {
+        rem -= (rem * shockBps) / 10_000n;
+      }
+      if (freezeShockProbPerMonth > 0 && freezeBps > 0n && rem > 0n && rng() < freezeShockProbPerMonth) {
+        rem -= (rem * freezeBps) / 10_000n;
+      }
+
+      const burnMultBps = BigInt(
+        Math.max(0, Math.round(10_000 + (rng() * 2 - 1) * burnVolatilityPct * 100))
+      );
+      const inflowMultBps = BigInt(
+        Math.max(0, Math.round(10_000 + (rng() * 2 - 1) * inflowVolatilityPct * 100))
+      );
+
+      const mBurn = (baseBurn * burnMultBps) / 10_000n;
+      const mInflow = (monthlyInflowUsdg * inflowMultBps) / 10_000n;
+
+      rem += mInflow;
+      if (rem > mBurn) {
+        rem -= mBurn;
+      } else {
+        rem = 0n;
+        if (depletedAt === null) depletedAt = m;
+      }
+
+      if (rem > peak) peak = rem;
+      if (peak > 0n) {
+        const ddBps = Number(((peak - rem) * 10_000n) / peak);
+        if (ddBps > maxDrawdownBps) maxDrawdownBps = ddBps;
+      }
+    }
+
+    if (depletedAt !== null) {
+      depletedCount++;
+      runways.push(depletedAt);
+    } else {
+      runways.push(horizonMonths + 1);
+    }
+    endings.push(rem);
+    totalMaxDrawdownBps += maxDrawdownBps;
+  }
+
+  runways.sort((a, b) => a - b);
+  endings.sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
+
+  const pctNum = (arr: number[], p: number): number => {
+    const idx = Math.min(arr.length - 1, Math.max(0, Math.floor((arr.length - 1) * p)));
+    return arr[idx] ?? 0;
+  };
+  const pctBig = (arr: bigint[], p: number): bigint => {
+    const idx = Math.min(arr.length - 1, Math.max(0, Math.floor((arr.length - 1) * p)));
+    return arr[idx] ?? 0n;
+  };
+
+  return {
+    seed: seed >>> 0,
+    simulations,
+    horizonMonths,
+    p10RunwayMonths: pctNum(runways, 0.1),
+    p50RunwayMonths: pctNum(runways, 0.5),
+    p90RunwayMonths: pctNum(runways, 0.9),
+    p10EndingUsdg: pctBig(endings, 0.1),
+    p50EndingUsdg: pctBig(endings, 0.5),
+    p90EndingUsdg: pctBig(endings, 0.9),
+    depletionProbabilityPct: Number(((depletedCount / simulations) * 100).toFixed(2)),
+    avgMaxDrawdownBps: Math.round(totalMaxDrawdownBps / simulations),
+  };
+}
+
+export function simulateFrozenHaircut(
+  lpAssetsUsdg: bigint,
+  totalShares: bigint,
+  bucketAndQuarantineReservedUsdg: bigint,
+  frozenPct: number,
+  wipeLossPct = 0
+): FrozenHaircutResult {
+  if (lpAssetsUsdg < 0n || totalShares < 0n || bucketAndQuarantineReservedUsdg < 0n) {
+    throw new Error("Negative input to simulateFrozenHaircut");
+  }
+  assertFiniteInRange(frozenPct, "frozenPct", 0, 100);
+  assertFiniteInRange(wipeLossPct, "wipeLossPct", 0, 100);
+
+  const totalPoolUsdg = lpAssetsUsdg + bucketAndQuarantineReservedUsdg;
+  const frozenBps = BigInt(Math.round(frozenPct * 100));
+  const wipeBps = BigInt(Math.round(wipeLossPct * 100));
+
+  // Case 1: Frozen LP shares are quarantined cleanly inside the vault (0% vault seizure).
+  const frozenLpAssets = (lpAssetsUsdg * frozenBps) / 10_000n;
+  const quarantinedShares = convertToShares(frozenLpAssets, lpAssetsUsdg, totalShares);
+  const quarantinedAssets = convertToAssets(quarantinedShares, lpAssetsUsdg, totalShares);
+  const remainingLpShares = totalShares >= quarantinedShares ? totalShares - quarantinedShares : 0n;
+
+  // Case 2: Regulatory wipe executed directly against vault balance (extreme Paxos seizure scenario).
+  const wipedLossUsdg = (totalPoolUsdg * wipeBps) / 10_000n;
+  const postWipeBalance = totalPoolUsdg >= wipedLossUsdg ? totalPoolUsdg - wipedLossUsdg : 0n;
+  const reservedLiabilitiesUsdg = bucketAndQuarantineReservedUsdg + quarantinedAssets;
+  const shortfallUsdg =
+    reservedLiabilitiesUsdg > postWipeBalance ? reservedLiabilitiesUsdg - postWipeBalance : 0n;
+  const healthyRemainingUsdg =
+    postWipeBalance > reservedLiabilitiesUsdg ? postWipeBalance - reservedLiabilitiesUsdg : 0n;
+  const solvencyHealthy = postWipeBalance >= reservedLiabilitiesUsdg;
+  const healthyLpSharePriceMicro = convertToAssets(
+    USDG_UNIT,
+    healthyRemainingUsdg,
+    remainingLpShares
+  );
+
+  return {
+    totalPoolUsdg,
+    frozenUsdg: quarantinedAssets,
+    quarantinedUsdg: quarantinedAssets,
+    wipedLossUsdg,
+    healthyRemainingUsdg,
+    reservedLiabilitiesUsdg,
+    shortfallUsdg,
+    solvencyHealthy,
+    healthyLpSharePriceMicro,
+  };
+}
+
+export function computeEscrowVestedAt(
+  linearUsdg: bigint,
+  startUnix: number,
+  cliffUnix: number,
+  endUnix: number,
+  atUnix: number
+): bigint {
+  if (linearUsdg < 0n) {
+    throw new Error("linearUsdg must be non-negative");
+  }
+  if (
+    !Number.isFinite(startUnix) ||
+    !Number.isFinite(cliffUnix) ||
+    !Number.isFinite(endUnix) ||
+    !Number.isFinite(atUnix)
+  ) {
+    throw new Error("Escrow timestamps must be finite");
+  }
+  if (endUnix <= startUnix || cliffUnix < startUnix || cliffUnix > endUnix) {
+    throw new Error("Invalid escrow schedule timestamps");
+  }
+  if (linearUsdg === 0n || atUnix < cliffUnix || atUnix <= startUnix) {
+    return 0n;
+  }
+  if (atUnix >= endUnix) {
+    return linearUsdg;
+  }
+  const elapsed = BigInt(Math.floor(atUnix - startUnix));
+  const duration = BigInt(Math.floor(endUnix - startUnix));
+  return (linearUsdg * elapsed) / duration;
+}
+
 export function computeLiquidityStressCurve(
   lpAssetsUsdg: bigint,
   totalShares: bigint,
@@ -237,9 +511,7 @@ export function computeLiquidityStressCurve(
     throw new Error("Negative stress input");
   }
   return shocksPct.map((shockPct) => {
-    if (shockPct < 0 || shockPct > 100) {
-      throw new Error(`Invalid shockPct: ${shockPct}`);
-    }
+    assertFiniteInRange(shockPct, "shockPct", 0, 100);
     const shockAssets = (lpAssetsUsdg * BigInt(Math.round(shockPct * 100))) / 10_000n;
     const burnShares = convertToShares(shockAssets, lpAssetsUsdg, totalShares);
     const redeemedExact = convertToAssets(burnShares, lpAssetsUsdg, totalShares);
@@ -266,8 +538,17 @@ export function evaluateBurnAlerts(
   buckets: readonly BucketState[],
   epochDaysElapsed: number
 ): BurnAlert[] {
+  if (!Number.isFinite(epochDaysElapsed) || epochDaysElapsed < 0) {
+    throw new Error(`Invalid epochDaysElapsed: ${epochDaysElapsed}`);
+  }
   const safeDays = Math.max(epochDaysElapsed, 1);
   return buckets.map((b) => {
+    if (b.epochCapUsdg < 0n || b.epochSpentUsdg < 0n) {
+      throw new Error(`Negative epoch metric in bucket ${b.name}`);
+    }
+    if (!Number.isFinite(b.epochDurationDays) || b.epochDurationDays <= 0) {
+      throw new Error(`Invalid epochDurationDays in bucket ${b.name}`);
+    }
     if (b.epochCapUsdg === 0n) {
       return {
         bucket: b.name,
@@ -306,8 +587,18 @@ export function buildEscrowScheduleJson(input: EscrowScheduleInput): EscrowSched
   if (!ETH_ADDR_RE.test(input.funder) || !ETH_ADDR_RE.test(input.recipient) || !ETH_ADDR_RE.test(input.arbiter)) {
     throw new Error("Invalid EVM address in escrow schedule");
   }
-  if (input.durationDays <= 0 || input.cliffDays < 0 || input.cliffDays > input.durationDays) {
+  if (
+    !Number.isFinite(input.startUnix) ||
+    !Number.isFinite(input.cliffDays) ||
+    !Number.isFinite(input.durationDays) ||
+    input.durationDays <= 0 ||
+    input.cliffDays < 0 ||
+    input.cliffDays > input.durationDays
+  ) {
     throw new Error("Invalid cliff/duration schedule");
+  }
+  if (input.linearUsdg < 0n) {
+    throw new Error("linearUsdg must be non-negative");
   }
   if (input.milestones.length > 16) {
     throw new Error("Escrow supports at most 16 milestones");

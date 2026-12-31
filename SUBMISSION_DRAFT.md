@@ -16,7 +16,7 @@
 ## Draft Announcement Tweet (<= 240 chars)
 
 ```text
-Built PulseVault USDG for Arbitrum Open House São Paulo! Freeze-safe Paxos USDG treasury & milestone escrow for Arbitrum + Robinhood Chain. 14 unit, 1,024 fuzz & 5 invariants PASS. https://wwwaang3.github.io/pulsevault-usdg/
+Built PulseVault USDG for Arbitrum Open House São Paulo! Freeze-safe USDG treasury & milestone escrow (Arb + Robinhood Chain). 42 unit/fuzz, 7 invariants (12,288 calls) & 24 SDK tests PASS. https://wwwaang3.github.io/pulsevault-usdg/
 ```
 
-Character count: **225 / 240**.
+Character count: **233 / 240**.

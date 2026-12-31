@@ -48,11 +48,15 @@ contract PulseVaultHandler is Test {
     function deposit(uint256 actorIdx, uint96 rawAmt) external {
         address a = actors[actorIdx % actors.length];
         uint256 amt = bound(rawAmt, 1, 200_000 * ONE);
-        if (usdg.balanceOf(a) < amt || usdg.isFrozen(a)) return;
-        vm.startPrank(a);
-        usdg.approve(address(vault), amt);
+        if (usdg.paused() || usdg.balanceOf(a) < amt || usdg.isFrozen(a)) return;
+        vm.prank(a);
+        try usdg.approve(address(vault), amt) returns (bool ok) {
+            if (!ok) return;
+        } catch {
+            return;
+        }
+        vm.prank(a);
         try vault.deposit(amt, a, 0) {} catch {}
-        vm.stopPrank();
     }
 
     function redeem(uint256 actorIdx, uint96 rawShares) external {
@@ -68,11 +72,15 @@ contract PulseVaultHandler is Test {
         address a = actors[actorIdx % actors.length];
         uint8 b = rawBucket % 4;
         uint256 amt = bound(rawAmt, 1, 100_000 * ONE);
-        if (usdg.balanceOf(a) < amt || usdg.isFrozen(a)) return;
-        vm.startPrank(a);
-        usdg.approve(address(vault), amt);
+        if (usdg.paused() || usdg.balanceOf(a) < amt || usdg.isFrozen(a)) return;
+        vm.prank(a);
+        try usdg.approve(address(vault), amt) returns (bool ok) {
+            if (!ok) return;
+        } catch {
+            return;
+        }
+        vm.prank(a);
         try vault.fundBucket(b, amt) {} catch {}
-        vm.stopPrank();
     }
 
     function disburseTwo(uint8 rawBucket, uint256 idx0, uint256 idx1, uint96 rawAmt) external {
@@ -102,6 +110,55 @@ contract PulseVaultHandler is Test {
         }
     }
 
+    function redeemTo(uint256 actorIdx, uint256 recvIdx, uint96 rawShares) external {
+        address a = actors[actorIdx % actors.length];
+        address r = actors[recvIdx % actors.length];
+        uint256 bal = vault.shareBalance(a);
+        if (bal == 0) return;
+        uint256 shares = bound(rawShares, 1, bal);
+        vm.prank(a);
+        try vault.redeem(shares, r, 0) {} catch {}
+    }
+
+    function reallocateBucket(uint8 rawFrom, uint8 rawTo, uint96 rawAmt) external {
+        uint8 fromB = rawFrom % 4;
+        uint8 toB = rawTo % 4;
+        if (fromB == toB) return;
+        uint256 avail = vault.getBucket(fromB).balance;
+        if (avail == 0) return;
+        uint256 amt = bound(rawAmt, 1, avail);
+        vm.prank(owner);
+        try vault.reallocateBucket(fromB, toB, amt) {} catch {}
+    }
+
+    function toggleTokenPause(bool shouldPause) external {
+        vm.prank(owner);
+        if (shouldPause) {
+            usdg.pause();
+        } else {
+            usdg.unpause();
+        }
+    }
+
+    function approveMilestone(uint256 streamIdx) external {
+        if (streamIds.length == 0) return;
+        uint256 id = streamIds[streamIdx % streamIds.length];
+        vm.prank(owner);
+        try escrow.approveMilestone(id, 0) {} catch {}
+    }
+
+    function disputeAndResolve(uint256 streamIdx, uint256 splitBps) external {
+        if (streamIds.length == 0) return;
+        uint256 id = streamIds[streamIdx % streamIds.length];
+        vm.prank(owner);
+        try escrow.freezeDispute(id) {
+            uint256 rem = escrow.remainingReserved(id);
+            uint256 recPay = (rem * bound(splitBps, 0, 10_000)) / 10_000;
+            vm.prank(owner);
+            try escrow.resolveDispute(id, recPay, rem - recPay) {} catch {}
+        } catch {}
+    }
+
     function claimVaultQuarantine(uint256 actorIdx) external {
         address a = actors[actorIdx % actors.length];
         try vault.claimQuarantined(a) {} catch {}
@@ -111,19 +168,22 @@ contract PulseVaultHandler is Test {
         address f = actors[funderIdx % actors.length];
         address r = actors[recIdx % actors.length];
         uint256 lin = bound(rawLin, 100, 100_000 * ONE);
-        if (usdg.balanceOf(f) < lin || usdg.isFrozen(f)) return;
+        if (usdg.paused() || usdg.balanceOf(f) < lin + 500 || usdg.isFrozen(f)) return;
 
         uint256[] memory ms = new uint256[](1);
         ms[0] = 500;
-        if (usdg.balanceOf(f) < lin + 500) return;
 
         uint64 t0 = uint64(block.timestamp);
-        vm.startPrank(f);
-        usdg.approve(address(escrow), lin + 500);
+        vm.prank(f);
+        try usdg.approve(address(escrow), lin + 500) returns (bool ok) {
+            if (!ok) return;
+        } catch {
+            return;
+        }
+        vm.prank(f);
         try escrow.createStream(r, owner, lin, ms, t0, t0, t0 + 30 days) returns (uint256 id) {
             streamIds.push(id);
         } catch {}
-        vm.stopPrank();
     }
 
     function withdrawStream(uint256 streamIdx) external {
@@ -222,5 +282,27 @@ contract PulseVaultInvariantTest is StdInvariant, Test {
     function invariant_ZeroRoundingProfitability() public view {
         uint256 probe = 10_000 * 1e6;
         assertLe(vault.convertToAssets(vault.convertToShares(probe)), probe);
+    }
+
+    function invariant_VaultShareSumMatchesTotalShares() public view {
+        uint256 sum;
+        uint256 count = handler.actorCount();
+        for (uint256 i = 0; i < count; i++) {
+            sum += vault.shareBalance(handler.actors(i));
+        }
+        assertEq(sum, vault.totalShares());
+    }
+
+    function invariant_QuarantineSumMatchesTotal() public view {
+        uint256 vSum;
+        uint256 eSum;
+        uint256 count = handler.actorCount();
+        for (uint256 i = 0; i < count; i++) {
+            address a = handler.actors(i);
+            vSum += vault.quarantined(a);
+            eSum += escrow.quarantined(a);
+        }
+        assertEq(vSum, vault.totalQuarantined());
+        assertEq(eSum, escrow.totalQuarantined());
     }
 }

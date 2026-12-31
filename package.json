@@ -7,6 +7,7 @@
   "type": "module",
   "scripts": {
     "typecheck": "tsc --noEmit",
+    "build": "tsc",
     "build:sdk": "tsc",
     "test:sdk": "tsc && node --test dist/risk.test.js",
     "verify:chains": "node scripts/verify-chains.mjs",

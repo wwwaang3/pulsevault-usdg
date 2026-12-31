@@ -4,7 +4,7 @@
   const UNIT = 1_000_000;
 
   const EMBEDDED_TELEMETRY = {
-    verifiedAt: "2026-12-31T11:25:56.031Z",
+    verifiedAt: "2026-12-31T14:48:18.642Z",
     networks: [
       {
         key: "arbitrumSepolia",
@@ -14,9 +14,9 @@
         rpcUrl: "https://sepolia-rollup.arbitrum.io/rpc",
         explorerUrl: "https://sepolia.arbiscan.io",
         chainId: 421614,
-        blockNumber: 342797836,
-        gasPriceGwei: 0.020134,
-        latencyMs: 5612,
+        blockNumber: 342844891,
+        gasPriceGwei: 0.020226,
+        latencyMs: 5608,
         usdg: {
           address: "0xFFC95faa3d63Cde504a05B567C600B78C0b41892",
           codeBytes: 170,
@@ -34,9 +34,9 @@
         rpcUrl: "https://rpc.testnet.chain.robinhood.com",
         explorerUrl: "https://explorer.testnet.chain.robinhood.com",
         chainId: 46630,
-        blockNumber: 170885291,
+        blockNumber: 170928530,
         gasPriceGwei: 0.01,
-        latencyMs: 5948,
+        latencyMs: 5990,
         usdg: null,
       },
       {
@@ -47,16 +47,16 @@
         rpcUrl: "https://arb1.arbitrum.io/rpc",
         explorerUrl: "https://arbiscan.io",
         chainId: 42161,
-        blockNumber: 538341374,
-        gasPriceGwei: 0.020016,
-        latencyMs: 6040,
+        blockNumber: 538384563,
+        gasPriceGwei: 0.020066,
+        latencyMs: 6062,
         usdg: {
           address: "0x004B506865409877C9fA29bfb1ebA929984B9bbC",
           codeBytes: 170,
           live: true,
           symbol: "USDG",
           decimals: 6,
-          totalSupplyFormatted: "74,190,874.15",
+          totalSupplyFormatted: "74,466,871.42",
         },
       },
       {
@@ -67,16 +67,16 @@
         rpcUrl: "https://rpc.mainnet.chain.robinhood.com",
         explorerUrl: "https://robinhoodchain.blockscout.com",
         chainId: 4663,
-        blockNumber: 150450398,
-        gasPriceGwei: 0.02001,
-        latencyMs: 6001,
+        blockNumber: 150547314,
+        gasPriceGwei: 0.020054,
+        latencyMs: 6256,
         usdg: {
           address: "0x5fc5360D0400a0Fd4f2af552ADD042D716F1d168",
           codeBytes: 170,
           live: true,
           symbol: "USDG",
           decimals: 6,
-          totalSupplyFormatted: "529,309,673.57",
+          totalSupplyFormatted: "528,850,108.15",
         },
       },
     ],

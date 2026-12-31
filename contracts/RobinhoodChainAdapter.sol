@@ -10,6 +10,7 @@ import {MilestoneStreamEscrow} from "./MilestoneStreamEscrow.sol";
 ///         Arbitrum Sepolia, Robinhood Chain Mainnet, and Robinhood Chain Testnet.
 contract RobinhoodChainAdapter is Ownable2StepLite {
     error UnsupportedChain(uint256 chainId);
+    error InvalidProfile();
 
     struct ChainProfile {
         uint256 chainId;
@@ -168,6 +169,7 @@ contract RobinhoodChainAdapter is Ownable2StepLite {
         bool hasOfficialUsdg,
         string memory explorerUrl
     ) private {
+        if (chainId == 0 || bytes(name).length == 0) revert InvalidProfile();
         _profiles[chainId] = ChainProfile({
             chainId: chainId,
             name: name,

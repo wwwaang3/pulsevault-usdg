@@ -12,6 +12,7 @@ abstract contract Ownable2StepLite {
     address public pendingOwner;
 
     event OwnershipTransferStarted(address indexed previousOwner, address indexed newOwner);
+    event OwnershipTransferCancelled(address indexed owner, address indexed cancelledPendingOwner);
     event OwnershipTransferred(address indexed previousOwner, address indexed newOwner);
 
     constructor(address initialOwner) {
@@ -29,6 +30,12 @@ abstract contract Ownable2StepLite {
         if (newOwner == address(0)) revert ZeroAddress();
         pendingOwner = newOwner;
         emit OwnershipTransferStarted(owner, newOwner);
+    }
+
+    function cancelOwnershipTransfer() external onlyOwner {
+        address prevPending = pendingOwner;
+        pendingOwner = address(0);
+        emit OwnershipTransferCancelled(owner, prevPending);
     }
 
     function acceptOwnership() external {
@@ -64,37 +71,61 @@ library SafeUSDGLib {
     }
 
     function tryTransfer(address token, address to, uint256 value) internal returns (bool) {
+        if (token.code.length == 0) return false;
         (bool ok, bytes memory data) =
             token.call(abi.encodeWithSelector(IUSDG.transfer.selector, to, value));
-        return ok && (data.length == 0 || abi.decode(data, (bool)));
+        if (!ok) return false;
+        if (data.length == 0) return true;
+        if (data.length < 32) return false;
+        uint256 word;
+        assembly {
+            word := mload(add(data, 32))
+        }
+        return word == 1;
     }
 
     function safeTransferFrom(address token, address from, address to, uint256 value) internal {
+        if (token.code.length == 0) revert TransferFromFailed();
         (bool ok, bytes memory data) =
             token.call(abi.encodeWithSelector(IUSDG.transferFrom.selector, from, to, value));
-        if (!ok || (data.length != 0 && !abi.decode(data, (bool)))) {
-            revert TransferFromFailed();
+        if (!ok) revert TransferFromFailed();
+        if (data.length == 0) return;
+        if (data.length < 32) revert TransferFromFailed();
+        uint256 word;
+        assembly {
+            word := mload(add(data, 32))
         }
+        if (word != 1) revert TransferFromFailed();
     }
 
     /// @notice Queries Paxos-style `isFrozen(address)` via staticcall. Returns `false` if token lacks the view.
     function isFrozenSafe(address token, address account) internal view returns (bool) {
+        if (token.code.length == 0) return false;
         (bool ok, bytes memory data) =
             token.staticcall(abi.encodeWithSelector(IUSDG.isFrozen.selector, account));
         if (!ok || data.length < 32) {
             return false;
         }
-        return abi.decode(data, (bool));
+        uint256 word;
+        assembly {
+            word := mload(add(data, 32))
+        }
+        return word != 0;
     }
 
     /// @notice Queries Paxos-style `paused()` via staticcall. Returns `false` if token lacks the view.
     function isPausedSafe(address token) internal view returns (bool) {
+        if (token.code.length == 0) return false;
         (bool ok, bytes memory data) =
             token.staticcall(abi.encodeWithSelector(IUSDG.paused.selector));
         if (!ok || data.length < 32) {
             return false;
         }
-        return abi.decode(data, (bool));
+        uint256 word;
+        assembly {
+            word := mload(add(data, 32))
+        }
+        return word != 0;
     }
 
     /// @notice Validates EIP-2 low-s canonical ECDSA signature and recovers signer.

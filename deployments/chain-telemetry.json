@@ -1,5 +1,5 @@
 {
-  "verifiedAt": "2026-12-31T11:25:56.031Z",
+  "verifiedAt": "2026-12-31T14:48:18.642Z",
   "mode": "read-only",
   "spendUsd": 0,
   "networks": [
@@ -13,9 +13,9 @@
       "docsUrl": "https://docs.paxos.com/guides/stablecoin/usdg",
       "chainId": 421614,
       "expectedChainId": 421614,
-      "blockNumber": 342797836,
-      "gasPriceGwei": 0.020134,
-      "latencyMs": 5612,
+      "blockNumber": 342844891,
+      "gasPriceGwei": 0.020226,
+      "latencyMs": 5608,
       "usdg": {
         "address": "0xFFC95faa3d63Cde504a05B567C600B78C0b41892",
         "codeBytes": 170,
@@ -38,9 +38,9 @@
       "docsUrl": "https://docs.robinhood.com/chain/",
       "chainId": 46630,
       "expectedChainId": 46630,
-      "blockNumber": 170885291,
+      "blockNumber": 170928530,
       "gasPriceGwei": 0.01,
-      "latencyMs": 5948,
+      "latencyMs": 5990,
       "usdg": null,
       "oftBridgeBytes": null
     },
@@ -54,9 +54,9 @@
       "docsUrl": "https://docs.paxos.com/guides/stablecoin/usdg",
       "chainId": 42161,
       "expectedChainId": 42161,
-      "blockNumber": 538341374,
-      "gasPriceGwei": 0.020016,
-      "latencyMs": 6040,
+      "blockNumber": 538384563,
+      "gasPriceGwei": 0.020066,
+      "latencyMs": 6062,
       "usdg": {
         "address": "0x004B506865409877C9fA29bfb1ebA929984B9bbC",
         "codeBytes": 170,
@@ -64,8 +64,8 @@
         "name": "Global Dollar",
         "symbol": "USDG",
         "decimals": 6,
-        "totalSupplyRaw": "74190874150559",
-        "totalSupplyFormatted": "74,190,874.15"
+        "totalSupplyRaw": "74466871429303",
+        "totalSupplyFormatted": "74,466,871.42"
       },
       "oftBridgeBytes": 708,
       "oftBridgeAddress": "0xC3274Ec3f772D8534575EaAd5231cf250a48b6b6"
@@ -80,9 +80,9 @@
       "docsUrl": "https://docs.robinhood.com/chain/",
       "chainId": 4663,
       "expectedChainId": 4663,
-      "blockNumber": 150450398,
-      "gasPriceGwei": 0.02001,
-      "latencyMs": 6001,
+      "blockNumber": 150547314,
+      "gasPriceGwei": 0.020054,
+      "latencyMs": 6256,
       "usdg": {
         "address": "0x5fc5360D0400a0Fd4f2af552ADD042D716F1d168",
         "codeBytes": 170,
@@ -90,8 +90,8 @@
         "name": "Global Dollar",
         "symbol": "USDG",
         "decimals": 6,
-        "totalSupplyRaw": "529309673577230",
-        "totalSupplyFormatted": "529,309,673.57"
+        "totalSupplyRaw": "528850108155834",
+        "totalSupplyFormatted": "528,850,108.15"
       },
       "oftBridgeBytes": null
     }
