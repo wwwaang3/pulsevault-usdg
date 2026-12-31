@@ -1,0 +1,226 @@
+// SPDX-License-Identifier: MIT
+pragma solidity ^0.8.27;
+
+import {Test} from "forge-std/Test.sol";
+import {StdInvariant} from "forge-std/StdInvariant.sol";
+import {MockUSDG} from "../contracts/MockUSDG.sol";
+import {USDGTreasuryVault} from "../contracts/USDGTreasuryVault.sol";
+import {MilestoneStreamEscrow} from "../contracts/MilestoneStreamEscrow.sol";
+
+contract PulseVaultHandler is Test {
+    MockUSDG public usdg;
+    USDGTreasuryVault public vault;
+    MilestoneStreamEscrow public escrow;
+
+    address public owner;
+    address public compliance;
+    address[] public actors;
+    uint256[] public streamIds;
+    uint256 public ghostDonations;
+
+    uint256 constant ONE = 1e6;
+
+    constructor(
+        MockUSDG _usdg,
+        USDGTreasuryVault _vault,
+        MilestoneStreamEscrow _escrow,
+        address _owner,
+        address _compliance
+    ) {
+        usdg = _usdg;
+        vault = _vault;
+        escrow = _escrow;
+        owner = _owner;
+        compliance = _compliance;
+
+        actors.push(address(0xA1));
+        actors.push(address(0xA2));
+        actors.push(address(0xA3));
+        actors.push(address(0xA4));
+
+        vm.startPrank(owner);
+        for (uint256 i = 0; i < actors.length; i++) {
+            usdg.mint(actors[i], 5_000_000 * ONE);
+        }
+        vm.stopPrank();
+    }
+
+    function deposit(uint256 actorIdx, uint96 rawAmt) external {
+        address a = actors[actorIdx % actors.length];
+        uint256 amt = bound(rawAmt, 1, 200_000 * ONE);
+        if (usdg.balanceOf(a) < amt || usdg.isFrozen(a)) return;
+        vm.startPrank(a);
+        usdg.approve(address(vault), amt);
+        try vault.deposit(amt, a, 0) {} catch {}
+        vm.stopPrank();
+    }
+
+    function redeem(uint256 actorIdx, uint96 rawShares) external {
+        address a = actors[actorIdx % actors.length];
+        uint256 bal = vault.shareBalance(a);
+        if (bal == 0) return;
+        uint256 shares = bound(rawShares, 1, bal);
+        vm.prank(a);
+        try vault.redeem(shares, a, 0) {} catch {}
+    }
+
+    function fundBucket(uint256 actorIdx, uint8 rawBucket, uint96 rawAmt) external {
+        address a = actors[actorIdx % actors.length];
+        uint8 b = rawBucket % 4;
+        uint256 amt = bound(rawAmt, 1, 100_000 * ONE);
+        if (usdg.balanceOf(a) < amt || usdg.isFrozen(a)) return;
+        vm.startPrank(a);
+        usdg.approve(address(vault), amt);
+        try vault.fundBucket(b, amt) {} catch {}
+        vm.stopPrank();
+    }
+
+    function disburseTwo(uint8 rawBucket, uint256 idx0, uint256 idx1, uint96 rawAmt) external {
+        uint8 b = rawBucket % 4;
+        uint256 avail = vault.getBucket(b).balance;
+        if (avail < 2) return;
+        uint256 each = bound(rawAmt, 1, avail / 2);
+
+        address[] memory rec = new address[](2);
+        rec[0] = actors[idx0 % actors.length];
+        rec[1] = actors[idx1 % actors.length];
+        uint256[] memory amts = new uint256[](2);
+        amts[0] = each;
+        amts[1] = each;
+
+        vm.prank(owner);
+        try vault.disburseBatch(b, rec, amts) {} catch {}
+    }
+
+    function toggleFreeze(uint256 actorIdx, bool shouldFreeze) external {
+        address a = actors[actorIdx % actors.length];
+        vm.prank(compliance);
+        if (shouldFreeze) {
+            usdg.freeze(a);
+        } else {
+            usdg.unfreeze(a);
+        }
+    }
+
+    function claimVaultQuarantine(uint256 actorIdx) external {
+        address a = actors[actorIdx % actors.length];
+        try vault.claimQuarantined(a) {} catch {}
+    }
+
+    function createStream(uint256 funderIdx, uint256 recIdx, uint96 rawLin) external {
+        address f = actors[funderIdx % actors.length];
+        address r = actors[recIdx % actors.length];
+        uint256 lin = bound(rawLin, 100, 100_000 * ONE);
+        if (usdg.balanceOf(f) < lin || usdg.isFrozen(f)) return;
+
+        uint256[] memory ms = new uint256[](1);
+        ms[0] = 500;
+        if (usdg.balanceOf(f) < lin + 500) return;
+
+        uint64 t0 = uint64(block.timestamp);
+        vm.startPrank(f);
+        usdg.approve(address(escrow), lin + 500);
+        try escrow.createStream(r, owner, lin, ms, t0, t0, t0 + 30 days) returns (uint256 id) {
+            streamIds.push(id);
+        } catch {}
+        vm.stopPrank();
+    }
+
+    function withdrawStream(uint256 streamIdx) external {
+        if (streamIds.length == 0) return;
+        uint256 id = streamIds[streamIdx % streamIds.length];
+        address r = escrow.getStream(id).recipient;
+        vm.prank(r);
+        try escrow.withdraw(id) {} catch {}
+    }
+
+    function cancelStream(uint256 streamIdx) external {
+        if (streamIds.length == 0) return;
+        uint256 id = streamIds[streamIdx % streamIds.length];
+        address f = escrow.getStream(id).funder;
+        vm.prank(f);
+        try escrow.cancelStream(id) {} catch {}
+    }
+
+    function claimEscrowQuarantine(uint256 actorIdx) external {
+        address a = actors[actorIdx % actors.length];
+        try escrow.claimQuarantined(a) {} catch {}
+    }
+
+    function warpTime(uint32 delta) external {
+        vm.warp(block.timestamp + bound(delta, 1, 7 days));
+    }
+
+    function donateStray(uint96 rawAmt) external {
+        uint256 amt = bound(rawAmt, 1, 10_000 * ONE);
+        vm.prank(owner);
+        usdg.mint(address(vault), amt);
+        ghostDonations += amt;
+    }
+
+    function actorCount() external view returns (uint256) {
+        return actors.length;
+    }
+}
+
+contract PulseVaultInvariantTest is StdInvariant, Test {
+    MockUSDG usdg;
+    USDGTreasuryVault vault;
+    MilestoneStreamEscrow escrow;
+    PulseVaultHandler handler;
+
+    address owner = address(0x1001);
+    address compliance = address(0x1002);
+    address signer = address(0x1003);
+
+    function setUp() public {
+        usdg = new MockUSDG(owner, compliance);
+        vault = new USDGTreasuryVault(address(usdg), owner, signer);
+        escrow = new MilestoneStreamEscrow(address(usdg));
+
+        uint8 payroll = vault.BUCKET_PAYROLL();
+        vm.prank(owner);
+        vault.setBucketPolicy(payroll, 30 days, 300_000 * 1e6);
+
+        handler = new PulseVaultHandler(usdg, vault, escrow, owner, compliance);
+        targetContract(address(handler));
+    }
+
+    function invariant_VaultAlwaysSolvent() public view {
+        assertTrue(vault.solvencyHealthy());
+        assertGe(
+            usdg.balanceOf(address(vault)),
+            vault.totalBucketBalances() + vault.totalQuarantined()
+        );
+    }
+
+    function invariant_EscrowAlwaysSolvent() public view {
+        assertTrue(escrow.solvencyHealthy());
+        assertGe(
+            usdg.balanceOf(address(escrow)),
+            escrow.totalReserved() + escrow.totalQuarantined()
+        );
+    }
+
+    function invariant_BucketSumMatchesTotal() public view {
+        uint256 sum;
+        for (uint8 i = 0; i < 4; i++) {
+            sum += vault.getBucket(i).balance;
+        }
+        assertEq(sum, vault.totalBucketBalances());
+    }
+
+    function invariant_GlobalSupplyConserved() public view {
+        uint256 sum = usdg.balanceOf(address(vault)) + usdg.balanceOf(address(escrow));
+        uint256 count = handler.actorCount();
+        for (uint256 i = 0; i < count; i++) {
+            sum += usdg.balanceOf(handler.actors(i));
+        }
+        assertEq(sum, usdg.totalSupply());
+    }
+
+    function invariant_ZeroRoundingProfitability() public view {
+        uint256 probe = 10_000 * 1e6;
+        assertLe(vault.convertToAssets(vault.convertToShares(probe)), probe);
+    }
+}

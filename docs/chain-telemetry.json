@@ -1,0 +1,99 @@
+{
+  "verifiedAt": "2026-12-31T11:25:56.031Z",
+  "mode": "read-only",
+  "spendUsd": 0,
+  "networks": [
+    {
+      "key": "arbitrumSepolia",
+      "name": "Arbitrum Sepolia",
+      "status": "LIVE",
+      "isTestnet": true,
+      "rpcUrl": "https://sepolia-rollup.arbitrum.io/rpc",
+      "explorerUrl": "https://sepolia.arbiscan.io",
+      "docsUrl": "https://docs.paxos.com/guides/stablecoin/usdg",
+      "chainId": 421614,
+      "expectedChainId": 421614,
+      "blockNumber": 342797836,
+      "gasPriceGwei": 0.020134,
+      "latencyMs": 5612,
+      "usdg": {
+        "address": "0xFFC95faa3d63Cde504a05B567C600B78C0b41892",
+        "codeBytes": 170,
+        "live": true,
+        "name": "Global Dollar",
+        "symbol": "USDG",
+        "decimals": 6,
+        "totalSupplyRaw": "981906270100",
+        "totalSupplyFormatted": "981,906.27"
+      },
+      "oftBridgeBytes": null
+    },
+    {
+      "key": "robinhoodTestnet",
+      "name": "Robinhood Chain Testnet",
+      "status": "LIVE",
+      "isTestnet": true,
+      "rpcUrl": "https://rpc.testnet.chain.robinhood.com",
+      "explorerUrl": "https://explorer.testnet.chain.robinhood.com",
+      "docsUrl": "https://docs.robinhood.com/chain/",
+      "chainId": 46630,
+      "expectedChainId": 46630,
+      "blockNumber": 170885291,
+      "gasPriceGwei": 0.01,
+      "latencyMs": 5948,
+      "usdg": null,
+      "oftBridgeBytes": null
+    },
+    {
+      "key": "arbitrumOne",
+      "name": "Arbitrum One",
+      "status": "LIVE",
+      "isTestnet": false,
+      "rpcUrl": "https://arb1.arbitrum.io/rpc",
+      "explorerUrl": "https://arbiscan.io",
+      "docsUrl": "https://docs.paxos.com/guides/stablecoin/usdg",
+      "chainId": 42161,
+      "expectedChainId": 42161,
+      "blockNumber": 538341374,
+      "gasPriceGwei": 0.020016,
+      "latencyMs": 6040,
+      "usdg": {
+        "address": "0x004B506865409877C9fA29bfb1ebA929984B9bbC",
+        "codeBytes": 170,
+        "live": true,
+        "name": "Global Dollar",
+        "symbol": "USDG",
+        "decimals": 6,
+        "totalSupplyRaw": "74190874150559",
+        "totalSupplyFormatted": "74,190,874.15"
+      },
+      "oftBridgeBytes": 708,
+      "oftBridgeAddress": "0xC3274Ec3f772D8534575EaAd5231cf250a48b6b6"
+    },
+    {
+      "key": "robinhoodMainnet",
+      "name": "Robinhood Chain Mainnet",
+      "status": "LIVE",
+      "isTestnet": false,
+      "rpcUrl": "https://rpc.mainnet.chain.robinhood.com",
+      "explorerUrl": "https://robinhoodchain.blockscout.com",
+      "docsUrl": "https://docs.robinhood.com/chain/",
+      "chainId": 4663,
+      "expectedChainId": 4663,
+      "blockNumber": 150450398,
+      "gasPriceGwei": 0.02001,
+      "latencyMs": 6001,
+      "usdg": {
+        "address": "0x5fc5360D0400a0Fd4f2af552ADD042D716F1d168",
+        "codeBytes": 170,
+        "live": true,
+        "name": "Global Dollar",
+        "symbol": "USDG",
+        "decimals": 6,
+        "totalSupplyRaw": "529309673577230",
+        "totalSupplyFormatted": "529,309,673.57"
+      },
+      "oftBridgeBytes": null
+    }
+  ]
+}

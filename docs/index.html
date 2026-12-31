@@ -1,0 +1,427 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>PulseVault USDG — Compliance-Aware Treasury &amp; Milestone Escrow for Arbitrum &amp; Robinhood Chain</title>
+    <meta
+      name="description"
+      content="Non-custodial Paxos USDG programmable treasury, milestone streaming escrow, and freeze-safe settlement vault for Arbitrum and Robinhood Chain."
+    />
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content="PulseVault USDG — Compliance-Aware Treasury &amp; Milestone Escrow" />
+    <meta property="og:description" content="Paxos USDG vault with virtual-offset ERC-4626 safety, EIP-712 epoch disbursements, milestone streaming escrow, and zero-contagion freeze quarantine. Built for Arbitrum &amp; Robinhood Chain." />
+    <meta property="og:url" content="https://wwwaang3.github.io/pulsevault-usdg/" />
+    <meta property="og:image" content="https://wwwaang3.github.io/pulsevault-usdg/media/01-treasury-studio.jpg" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="PulseVault USDG — Arbitrum &amp; Robinhood Chain Treasury Vault" />
+    <meta name="twitter:description" content="Paxos USDG programmable treasury, milestone streaming escrow &amp; zero-contagion freeze quarantine. 17 Foundry suites + 5 invariants + live RPC telemetry." />
+    <meta name="twitter:image" content="https://wwwaang3.github.io/pulsevault-usdg/media/01-treasury-studio.jpg" />
+    <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23070b14'/%3E%3Cpath d='M16 4L27 9V17C27 23 22 27 16 29C10 27 5 23 5 17V9L16 4Z' stroke='%2334d399' stroke-width='2.2' fill='%2310b981' fill-opacity='.2'/%3E%3Cpath d='M9 17H13L15 12L17.5 21L19.5 17H23' stroke='%2338bdf8' stroke-width='2' stroke-linecap='round' fill='none'/%3E%3C/svg%3E" />
+    <link rel="stylesheet" href="./styles.css" />
+  </head>
+  <body>
+    <div class="bg-grid" aria-hidden="true"></div>
+
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true">
+          <svg width="24" height="24" viewBox="0 0 28 28" fill="none">
+            <path d="M14 2L24 7.2V14.8C24 20.5 19.6 24.4 14 26C8.4 24.4 4 20.5 4 14.8V7.2L14 2Z" stroke="#34D399" stroke-width="2" fill="#10B981" fill-opacity="0.14"/>
+            <path d="M7.5 15H11L12.8 10.5L15.2 18.5L17 15H20.5" stroke="#38BDF8" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+        </div>
+        <div>
+          <div class="brand-name">PulseVault <span class="brand-sub">USDG × Arbitrum × Robinhood</span></div>
+          <div class="brand-tag">Compliance-Aware Paxos USDG Treasury, Milestone Escrow &amp; Settlement Vault</div>
+        </div>
+      </div>
+
+      <div class="header-badges">
+        <span class="pill pill-emerald">Robinhood · 4663/46630</span>
+        <span class="pill pill-cyan">Arbitrum · 42161/421614</span>
+        <span class="pill pill-amber">Paxos USDG · 6 dec</span>
+        <span class="pill pill-muted">$0.00 Spend</span>
+      </div>
+    </header>
+
+    <main class="shell">
+      <section class="hero">
+        <div class="hero-copy">
+          <h1>Freeze-Safe <span>USDG</span> Treasuries &amp; Milestone Escrows.</h1>
+          <p>
+            Regulated Paxos <strong>USDG</strong> carries <code>freeze</code> / <code>unfreeze</code> hooks that stall naive batch vaults. <strong>PulseVault</strong> isolates frozen payouts in quarantine with virtual-offset shares, epoch caps, and EIP-712 approvals across <strong>Arbitrum</strong> &amp; <strong>Robinhood Chain</strong>.
+          </p>
+        </div>
+        <div class="hero-stats">
+          <div class="stat">
+            <span class="stat-label">Liquid Treasury</span>
+            <strong class="stat-val c-green" id="hero-liquid">$600,000</strong>
+          </div>
+          <div class="stat">
+            <span class="stat-label">Net Runway</span>
+            <strong class="stat-val c-cyan" id="hero-runway">7.5 mo</strong>
+          </div>
+          <div class="stat">
+            <span class="stat-label">Foundry Proofs</span>
+            <strong class="stat-val">16+5 PASS</strong>
+          </div>
+          <div class="stat">
+            <span class="stat-label">Solvency Invariant</span>
+            <strong class="stat-val c-green" id="hero-solvent">HEALTHY</strong>
+          </div>
+        </div>
+      </section>
+
+      <nav class="tabs" role="tablist" aria-label="PulseVault USDG views">
+        <button class="tab active" data-tab="treasury" role="tab" aria-selected="true">1. Treasury &amp; Runway Studio</button>
+        <button class="tab" data-tab="escrow" role="tab" aria-selected="false">2. Milestone &amp; Stream Escrow</button>
+        <button class="tab" data-tab="compliance" role="tab" aria-selected="false">3. Paxos Compliance Lab</button>
+        <button class="tab" data-tab="telemetry" role="tab" aria-selected="false">4. Live Chains &amp; Proofs</button>
+        <button class="tab" data-tab="arch" role="tab" aria-selected="false">5. Architecture &amp; Deploy</button>
+      </nav>
+
+      <!-- TAB 1: TREASURY & RUNWAY STUDIO -->
+      <section class="panel active" id="panel-treasury" role="tabpanel">
+        <div class="toolbar">
+          <div class="preset-group">
+            <span class="toolbar-label">Presets:</span>
+            <button class="btn btn-ghost btn-sm active" id="preset-balanced">Balanced Startup ($600k)</button>
+            <button class="btn btn-ghost btn-sm" id="preset-burn">High-Burn Sprint ($420k)</button>
+            <button class="btn btn-ghost btn-sm" id="preset-sustain">Self-Sustaining ($900k)</button>
+            <button class="btn btn-ghost btn-sm" id="preset-breach">Epoch Cap Breach</button>
+          </div>
+          <div class="action-group">
+            <span class="chip chip-emerald" id="runway-alert-chip">Alert: OK</span>
+          </div>
+        </div>
+
+        <div class="grid-2">
+          <div class="card">
+            <div class="card-head">
+              <h2>4-Bucket Treasury Allocation &amp; Epoch Caps</h2>
+              <span class="chip chip-cyan">USDGTreasuryVault.sol</span>
+            </div>
+            <p class="hint">
+              Adjust balances, monthly inflow, and epoch day elapsed. Mirrors <code>BucketConfig</code> (30-day rolling epoch cap) and <code>src/risk.ts</code> deterministic 6-decimal math.
+            </p>
+            <div class="form-grid">
+              <label>
+                <span>PAYROLL Balance (USDG)</span>
+                <input id="b-payroll" type="number" min="0" max="5000000" step="5000" value="180000" />
+              </label>
+              <label>
+                <span>GRANTS Balance (USDG)</span>
+                <input id="b-grants" type="number" min="0" max="5000000" step="5000" value="240000" />
+              </label>
+              <label>
+                <span>OPS Balance (USDG)</span>
+                <input id="b-ops" type="number" min="0" max="5000000" step="5000" value="60000" />
+              </label>
+              <label>
+                <span>RESERVE Balance (USDG)</span>
+                <input id="b-reserve" type="number" min="0" max="5000000" step="5000" value="120000" />
+              </label>
+              <label>
+                <span>Monthly Revenue Inflow (USDG)</span>
+                <input id="in-inflow" type="number" min="0" max="1000000" step="2000" value="10000" />
+              </label>
+              <label>
+                <span>Epoch Day Elapsed (1–30)</span>
+                <input id="in-epoch-day" type="number" min="1" max="30" step="1" value="14" />
+              </label>
+            </div>
+            <div class="bucket-list mt-14" id="bucket-bars"></div>
+          </div>
+
+          <div class="card">
+            <div class="card-head">
+              <h2>24-Month Runway Curve &amp; Share-Pool Safety</h2>
+              <span class="chip chip-emerald">Virtual Offset 1e6</span>
+            </div>
+            <p class="hint">
+              Projected liquid <code>USDG</code> balance over 24 months (net of monthly inflow), plus live simulation of an ERC-4626 first-depositor donation attack blocked by <code>VIRTUAL_OFFSET = 1e6</code>.
+            </p>
+            <svg class="svg-chart" id="runway-svg" viewBox="0 0 560 190" aria-label="24-month USDG runway projection"></svg>
+            <div class="metric-strip">
+              <div class="mini-kpi"><span>Gross Burn/Mo</span><strong id="kpi-burn">$90,000</strong></div>
+              <div class="mini-kpi"><span>Net Burn/Mo</span><strong id="kpi-net-burn">$80,000</strong></div>
+              <div class="mini-kpi"><span>Depletion</span><strong id="kpi-deplete">Month 8</strong></div>
+              <div class="mini-kpi"><span>Share Price</span><strong class="c-green">1.000000</strong></div>
+            </div>
+            <div class="banner banner-emerald" id="donation-banner">
+              <strong>Inflation Attack Check:</strong> Even after a <code>$500,000</code> direct donation over a <code>1 wei</code> deposit, a <code>$100,000</code> victim LP recovers <code>$99,999.67</code> (&gt;99.999%) while the attacker loses <code>$499,999.67</code>.
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 2: MILESTONE & STREAMING ESCROW -->
+      <section class="panel" id="panel-escrow" role="tabpanel">
+        <div class="toolbar">
+          <div class="preset-group">
+            <span class="toolbar-label">Grant Template:</span>
+            <button class="btn btn-ghost btn-sm active" id="esc-preset-arb">Arbitrum Buildathon Grant ($150k)</button>
+            <button class="btn btn-ghost btn-sm" id="esc-preset-rh">Robinhood Builder Payroll ($100k)</button>
+          </div>
+          <div class="action-group">
+            <button class="btn btn-amber btn-sm" id="btn-dispute">Freeze Dispute</button>
+            <button class="btn btn-red btn-sm" id="btn-cancel-stream">Cancel &amp; Clawback</button>
+            <button class="btn btn-ghost btn-sm" id="btn-reset-escrow">Reset Stream</button>
+          </div>
+        </div>
+
+        <div class="grid-2">
+          <div class="card">
+            <div class="card-head">
+              <h2>Linear Vesting &amp; Cliff Scrubber</h2>
+              <span class="chip chip-cyan" id="esc-status-chip">Active Stream</span>
+            </div>
+            <p class="hint">
+              Mirrors <code>MilestoneStreamEscrow.sol</code>. Scrub elapsed days to verify cliff gating, continuous pro-rata linear accrual, discrete milestones, dispute freezes, and zero-sum cancellation clawback.
+            </p>
+            <label>
+              <span>Elapsed Time: <strong class="c-green" id="esc-day-label">Day 50 of 100</strong> (Cliff: Day <span id="esc-cliff-label">10</span>)</span>
+              <input type="range" id="esc-day-slider" min="0" max="110" step="1" value="50" />
+            </label>
+            <svg class="svg-chart mt-14" id="escrow-svg" viewBox="0 0 560 190" aria-label="Vesting and milestone accrual curve"></svg>
+            <div class="metric-strip">
+              <div class="mini-kpi"><span>Total Locked</span><strong id="esc-total">$150,000</strong></div>
+              <div class="mini-kpi"><span>Linear Vested</span><strong id="esc-linear" class="c-cyan">$50,000</strong></div>
+              <div class="mini-kpi"><span>Claimable Now</span><strong id="esc-claimable" class="c-green">$70,000</strong></div>
+              <div class="mini-kpi"><span>Clawback if Cancel</span><strong id="esc-clawback" class="c-amber">$80,000</strong></div>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-head">
+              <h2>Milestones &amp; Solidity Calldata Payload</h2>
+              <span class="chip chip-emerald">EIP-2612 Permit Funded</span>
+            </div>
+            <p class="hint">
+              Toggle arbiter/funder approvals below to watch unlocked grant tranches update immediately.
+            </p>
+            <div id="milestone-list"></div>
+            <div id="escrow-action-banner" class="banner">
+              Invariant check: <code>escrow.balanceOf &gt;= totalReserved + totalQuarantined</code> holds across every transition.
+            </div>
+            <h3 class="mt-14">Deterministic Schedule JSON (<code>pulsevault.escrow.v1</code>)</h3>
+            <pre id="escrow-json"></pre>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 3: PAXOS COMPLIANCE & FROZEN-ACCOUNT LAB -->
+      <section class="panel" id="panel-compliance" role="tabpanel">
+        <div class="toolbar">
+          <div class="preset-group">
+            <span class="toolbar-label">Paxos AssetProtectionRole:</span>
+            <button class="btn btn-red btn-sm" id="btn-freeze-bob">Freeze Bob (0x2002)</button>
+            <button class="btn btn-emerald btn-sm" id="btn-unfreeze-bob" disabled>Unfreeze Bob</button>
+            <button class="btn btn-ghost btn-sm" id="btn-wipe-bob">Simulate wipeFrozenAddress</button>
+          </div>
+          <div class="action-group">
+            <button class="btn btn-cyan btn-sm" id="btn-run-batch">Run disburseBatch()</button>
+            <button class="btn btn-amber btn-sm" id="btn-claim-quarantine">claimQuarantined(Bob)</button>
+            <button class="btn btn-ghost btn-sm" id="btn-reset-lab">Reset Lab</button>
+          </div>
+        </div>
+
+        <div class="grid-2">
+          <div class="compare-box bad">
+            <div class="card-head">
+              <h2>Naive ERC-4626 / Batch Vault</h2>
+              <span class="chip chip-red" id="naive-status">Blocked on Freeze</span>
+            </div>
+            <p class="hint" id="naive-summary">
+              When Paxos executes <code>freeze(bob)</code>, standard <code>transfer()</code> reverts with <code>FrozenAddress(bob)</code>—aborting the entire atomic batch so Alice, Carol, and Dave receive <strong>$0.00</strong>.
+            </p>
+            <div id="naive-ledger"></div>
+          </div>
+
+          <div class="compare-box good">
+            <div class="card-head">
+              <h2>PulseVault USDG Vault</h2>
+              <span class="chip chip-emerald" id="pv-status">Zero Contagion</span>
+            </div>
+            <p class="hint" id="pv-summary">
+              <code>SafeUSDGLib.isFrozenSafe()</code> detects frozen status and routes Bob's slice into <code>quarantined[bob]</code>. Healthy recipients settle immediately; LP share peg stays <strong>1.000000 USDG</strong>.
+            </p>
+            <div id="pv-ledger"></div>
+          </div>
+        </div>
+
+        <div class="card mt-14">
+          <div class="card-head">
+            <h2>Compliance Event Tape &amp; Solvency Proof</h2>
+            <span class="chip chip-cyan" id="lab-quarantine-chip">totalQuarantined: $0</span>
+          </div>
+          <pre id="lab-log">Click "Freeze Bob" then "Run disburseBatch()" to observe zero-contagion payout isolation.</pre>
+        </div>
+      </section>
+
+      <!-- TAB 4: LIVE CHAINS & PROOFS -->
+      <section class="panel" id="panel-telemetry" role="tabpanel">
+        <div class="toolbar">
+          <div class="preset-group">
+            <span class="toolbar-label">Live Read-Only Verification ($0.00 Spend):</span>
+            <span class="chip chip-emerald" id="telemetry-verified-at">Snapshot embedded</span>
+          </div>
+          <div class="action-group">
+            <button class="btn btn-cyan btn-sm" id="btn-live-rpc">Re-Verify Public RPCs Live</button>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-head">
+            <h2>Arbitrum &amp; Robinhood Chain Read-Only RPC Telemetry</h2>
+            <span class="chip chip-muted">eth_chainId · eth_blockNumber · USDG Proxy</span>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Network</th>
+                  <th>Status</th>
+                  <th>Chain ID</th>
+                  <th>Live Block</th>
+                  <th>USDG Contract</th>
+                  <th>Token / Supply</th>
+                  <th>Latency</th>
+                </tr>
+              </thead>
+              <tbody id="chain-tbody"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="grid-2 mt-14">
+          <div class="card">
+            <div class="card-head">
+              <h2>Foundry Test, Fuzz &amp; Stateful Invariant Suite</h2>
+              <span class="chip chip-emerald">100% PASS · Solc 0.8.27</span>
+            </div>
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr><th>Suite / Test Group</th><th>Checks</th><th>Result</th></tr>
+                </thead>
+                <tbody>
+                  <tr><td>Unit: <code>MockUSDG</code> (EIP-2612, freeze, wipe, Ownable2Step)</td><td>3 tests</td><td class="c-green">PASS</td></tr>
+                  <tr><td>Unit: <code>USDGTreasuryVault</code> (offset, permit, freeze, EIP-712)</td><td>7 tests</td><td class="c-green">PASS</td></tr>
+                  <tr><td>Unit: <code>MilestoneStreamEscrow</code> (cliff, dispute, quarantine)</td><td>3 tests</td><td class="c-green">PASS</td></tr>
+                  <tr><td>Unit: <code>RobinhoodChainAdapter</code> (4 profiles, staticcall)</td><td>1 test</td><td class="c-green">PASS</td></tr>
+                  <tr><td>Fuzz: <code>ZeroRoundingTheft</code> + <code>CancelConservation</code></td><td>2 × 512 = 1,024 runs</td><td class="c-green">PASS</td></tr>
+                  <tr><td>Invariant: <code>StdInvariant</code> (solvency, supply, peg, buckets)</td><td>5 invariants / 4,096 calls</td><td class="c-green">PASS (0 reverts)</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-head">
+              <h2>TypeScript SDK Verification (<code>node --test</code>)</h2>
+              <span class="chip chip-cyan">7/7 PASS · strict tsc</span>
+            </div>
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr><th>Module Check</th><th>Assertion</th><th>Result</th></tr>
+                </thead>
+                <tbody>
+                  <tr><td><code>parseUsdg</code> / <code>formatUsdg</code></td><td>Exact 6-decimal rounding &amp; bounds</td><td class="c-green">PASS</td></tr>
+                  <tr><td>Virtual-offset share math</td><td>Blocks 500k donation attack</td><td class="c-green">PASS</td></tr>
+                  <tr><td><code>simulateRunway</code></td><td>Exact month-2 depletion &amp; tiers</td><td class="c-green">PASS</td></tr>
+                  <tr><td><code>computeLiquidityStressCurve</code></td><td>1.000000 peg under 80% shock</td><td class="c-green">PASS</td></tr>
+                  <tr><td><code>evaluateBurnAlerts</code></td><td>CAP_BREACH / CRITICAL / OK</td><td class="c-green">PASS</td></tr>
+                  <tr><td><code>buildEscrowScheduleJson</code></td><td>Deterministic calldata JSON</td><td class="c-green">PASS</td></tr>
+                  <tr><td><code>CHAIN_PROFILES</code></td><td>42161, 421614, 4663, 46630</td><td class="c-green">PASS</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 5: ARCHITECTURE & DEPLOY -->
+      <section class="panel" id="panel-arch" role="tabpanel">
+        <div class="card">
+          <div class="card-head">
+            <h2>Protocol Architecture</h2>
+            <span class="chip chip-emerald">Non-Custodial · Zero External Runtime Deps</span>
+          </div>
+          <div class="arch-flow mt-14">
+            <div class="arch-node">
+              <div class="step">01 · Settlement Token</div>
+              <strong>Paxos USDG (6 Dec)</strong>
+              <p>EIP-2612 permit approvals + <code>isFrozen</code> / <code>paused</code> views. Official proxies on Arb One, Arb Sepolia &amp; Robinhood Mainnet.</p>
+            </div>
+            <div class="arch-node">
+              <div class="step">02 · Treasury Vault</div>
+              <strong>USDGTreasuryVault.sol</strong>
+              <p>1e6 virtual-offset ERC-4626 LP pool isolated from 4 epoch-capped buckets (PAYROLL, GRANTS, OPS, RESERVE) + EIP-712 batches.</p>
+            </div>
+            <div class="arch-node">
+              <div class="step">03 · Grant Escrow</div>
+              <strong>MilestoneStreamEscrow.sol</strong>
+              <p>Linear cliff streaming + milestone approvals, arbiter dispute freeze, zero-sum resolution &amp; pro-rata cancel clawback.</p>
+            </div>
+            <div class="arch-node">
+              <div class="step">04 · Chain Adapter</div>
+              <strong>RobinhoodChainAdapter.sol</strong>
+              <p>Canonical profiles for <code>42161</code>, <code>421614</code>, <code>4663</code>, <code>46630</code> + single-call telemetry snapshot.</p>
+            </div>
+          </div>
+        </div>
+
+        <div class="grid-2 mt-14">
+          <div class="card">
+            <div class="card-head">
+              <h2>Feb 8, 2027 · 1-Command Testnet Deploy Guide</h2>
+              <span class="chip chip-amber">Dry-Run: 6,384,606 Gas</span>
+            </div>
+            <p class="hint">
+              Arbitrum Open House São Paulo submissions open <strong>2027-02-08T03:01Z</strong>. Use free faucet ETH only (never commit <code>.env</code>):
+            </p>
+            <pre># 1. Verify locally ($0)
+forge test && npm run test:sdk && node scripts/verify-chains.mjs
+
+# 2. Arbitrum Sepolia (official Paxos USDG auto-wired!)
+cp .env.example .env  # set testnet-only DEPLOYER_PRIVATE_KEY
+forge script script/Deploy.s.sol:DeployPulseVault \
+  --rpc-url arbitrum_sepolia --broadcast
+
+# 3. Robinhood Chain Testnet (deploys MockUSDG fallback)
+forge script script/Deploy.s.sol:DeployPulseVault \
+  --rpc-url robinhood_testnet --broadcast</pre>
+          </div>
+
+          <div class="card">
+            <div class="card-head">
+              <h2>Honest Scope &amp; Threat Model Disclosure</h2>
+              <span class="chip chip-muted">Audit-Ready Transparency</span>
+            </div>
+            <ul class="hint" style="padding-left:18px; line-height:1.65; margin-bottom:0;">
+              <li><strong>Zero mainnet spend:</strong> All Foundry tests, fuzz runs, invariants, and dry-run deployments executed locally ($0.00). Live RPC checks are strictly read-only.</li>
+              <li><strong>Robinhood Chain Testnet USDG:</strong> Official Paxos USDG proxy is verified live on Robinhood Mainnet (<code>4663</code>) and Arbitrum Sepolia (<code>421614</code>); no canonical testnet USDG is published on <code>46630</code>, so <code>MockUSDG</code> handles testnet parity.</li>
+              <li><strong>External <code>wipeFrozenAddress(vault)</code> risk:</strong> If Paxos legally seizes balances directly inside a vault address, <code>lpAssets()</code> protects arithmetic against underflow and preserves bucket invariants, though socialized recovery requires governance off-chain reconciliation.</li>
+              <li><strong>Browser simulation:</strong> Tabs 1–3 mirror exact Solidity 6-decimal math client-side without requiring a wallet signature.</li>
+            </ul>
+          </div>
+        </div>
+      </section>
+
+      <footer>
+        <div>PulseVault USDG · MIT License · Built for <strong>Arbitrum Open House São Paulo: Online Buildathon</strong></div>
+        <div>
+          <a href="https://github.com/wwwaang3/pulsevault-usdg" target="_blank" rel="noreferrer">GitHub Repo</a> ·
+          <a href="https://docs.paxos.com/guides/stablecoin/usdg" target="_blank" rel="noreferrer">Paxos USDG Docs</a> ·
+          <a href="https://docs.robinhood.com/chain/" target="_blank" rel="noreferrer">Robinhood Chain Docs</a> ·
+          <a href="./media/pulsevault_demo.mp4" target="_blank" rel="noreferrer">Demo Video (MP4)</a>
+        </div>
+      </footer>
+    </main>
+
+    <script src="./app.js"></script>
+  </body>
+</html>

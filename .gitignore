@@ -1,0 +1,10 @@
+out/
+cache/
+broadcast/
+dist/
+node_modules/
+.env
+.env.local
+*.log
+.DS_Store
+deployments/*.local.json

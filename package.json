@@ -1,0 +1,20 @@
+{
+  "name": "pulsevault-usdg",
+  "version": "1.0.0",
+  "description": "Compliance-Aware Paxos USDG Programmable Treasury, Milestone Grant Escrow & Asset-Protection-Safe Settlement Vault for Arbitrum & Robinhood Chain",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "build:sdk": "tsc",
+    "test:sdk": "tsc && node --test dist/risk.test.js",
+    "verify:chains": "node scripts/verify-chains.mjs",
+    "ui:check": "node --check docs/app.js && node --check scripts/verify-chains.mjs",
+    "ui:serve": "python3 -m http.server 4174 --directory docs"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "typescript": "^5.8.3"
+  }
+}
