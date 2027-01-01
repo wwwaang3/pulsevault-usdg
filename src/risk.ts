@@ -185,6 +185,13 @@ export interface MonteCarloOptions {
   shockMonth?: number; // 1..horizonMonths
 }
 
+export interface MonteCarloBandPoint {
+  month: number;
+  p10Usdg: bigint;
+  p50Usdg: bigint;
+  p90Usdg: bigint;
+}
+
 export interface MonteCarloReport {
   seed: number;
   simulations: number;
@@ -197,6 +204,7 @@ export interface MonteCarloReport {
   p90EndingUsdg: bigint;
   depletionProbabilityPct: number;
   avgMaxDrawdownBps: number;
+  monthlyBands: MonteCarloBandPoint[];
 }
 
 export interface FrozenHaircutResult {
@@ -336,6 +344,7 @@ export function simulateMonteCarloRunway(
 
   const runways: number[] = [];
   const endings: bigint[] = [];
+  const monthlyMatrix: bigint[][] = Array.from({ length: horizonMonths }, () => []);
   let depletedCount = 0;
   let totalMaxDrawdownBps = 0;
 
@@ -374,6 +383,8 @@ export function simulateMonteCarloRunway(
         if (depletedAt === null) depletedAt = m;
       }
 
+      monthlyMatrix[m - 1]!.push(rem);
+
       if (rem > peak) peak = rem;
       if (peak > 0n) {
         const ddBps = Number(((peak - rem) * 10_000n) / peak);
@@ -403,6 +414,16 @@ export function simulateMonteCarloRunway(
     return arr[idx] ?? 0n;
   };
 
+  const monthlyBands: MonteCarloBandPoint[] = monthlyMatrix.map((col, idx) => {
+    col.sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
+    return {
+      month: idx + 1,
+      p10Usdg: pctBig(col, 0.1),
+      p50Usdg: pctBig(col, 0.5),
+      p90Usdg: pctBig(col, 0.9),
+    };
+  });
+
   return {
     seed: seed >>> 0,
     simulations,
@@ -415,6 +436,7 @@ export function simulateMonteCarloRunway(
     p90EndingUsdg: pctBig(endings, 0.9),
     depletionProbabilityPct: Number(((depletedCount / simulations) * 100).toFixed(2)),
     avgMaxDrawdownBps: Math.round(totalMaxDrawdownBps / simulations),
+    monthlyBands,
   };
 }
 

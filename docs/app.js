@@ -1,7 +1,6 @@
-(() => {
-  "use strict";
+import { simulateMonteCarloRunway, USDG_UNIT, CHAIN_PROFILES } from "./risk.js";
 
-  const UNIT = 1_000_000;
+const UNIT = Number(USDG_UNIT);
 
   const EMBEDDED_TELEMETRY = {
     verifiedAt: "2026-12-31T14:48:18.642Z",
@@ -148,6 +147,19 @@
   const elReserve = document.getElementById("b-reserve");
   const elInflow = document.getElementById("in-inflow");
   const elEpochDay = document.getElementById("in-epoch-day");
+  const elMcBurnVol = document.getElementById("mc-burn-vol");
+  const elMcInflowVol = document.getElementById("mc-inflow-vol");
+  const elMcFreezeProb = document.getElementById("mc-freeze-prob");
+
+  const toMicro = (usd) => BigInt(Math.max(0, Math.round(usd))) * USDG_UNIT;
+  const fromMicro = (raw) => Number(raw) / Number(USDG_UNIT);
+  const fmtCompact = (n) => {
+    const abs = Math.abs(n);
+    const sign = n < 0 ? "+" : "";
+    if (abs >= 1_000_000) return `${sign}$${(abs / 1_000_000).toFixed(2)}M`;
+    if (abs >= 1_000) return `${sign}$${Math.round(abs / 1_000)}k`;
+    return `${sign}$${Math.round(abs)}`;
+  };
 
   function renderTreasury() {
     const balances = {
@@ -158,6 +170,13 @@
     };
     const inflow = Math.max(0, Number(elInflow.value) || 0);
     const epochDay = Math.min(30, Math.max(1, Number(elEpochDay.value) || 1));
+    const burnVol = Number(elMcBurnVol.value) || 0;
+    const inflowVol = Number(elMcInflowVol.value) || 0;
+    const freezeProbPct = Number(elMcFreezeProb.value) || 0;
+
+    document.getElementById("mc-burn-label").textContent = `±${burnVol}%`;
+    document.getElementById("mc-inflow-label").textContent = `±${inflowVol}%`;
+    document.getElementById("mc-freeze-label").textContent = `${freezeProbPct}%`;
 
     const totalLiquid = Object.values(balances).reduce((a, b) => a + b, 0);
     const grossBurn = Object.values(activePreset.burn).reduce((a, b) => a + b, 0);
@@ -176,6 +195,29 @@
         if (depleteMonth === null) depleteMonth = m + 1;
       }
     }
+
+    // Run deterministic seeded Monte Carlo simulation directly via src/risk.ts SDK
+    const bucketStates = ["PAYROLL", "GRANTS", "OPS", "RESERVE"].map((name) => ({
+      name,
+      balanceUsdg: toMicro(balances[name]),
+      epochCapUsdg: toMicro(activePreset.caps[name]),
+      epochSpentUsdg: toMicro(activePreset.spent[name]),
+      monthlyBurnUsdg: toMicro(activePreset.burn[name]),
+      epochDurationDays: 30,
+    }));
+    const mc = simulateMonteCarloRunway(bucketStates, toMicro(inflow), {
+      simulations: 500,
+      horizonMonths: 24,
+      burnVolatilityPct: burnVol,
+      inflowVolatilityPct: inflowVol,
+      freezeShockProbPerMonth: freezeProbPct / 100,
+      freezeHaircutPct: freezeProbPct > 0 ? 10 : 0,
+      seed: 20270208,
+    });
+
+    const p10Series = [totalLiquid, ...mc.monthlyBands.map((b) => fromMicro(b.p10Usdg))];
+    const p50Series = [totalLiquid, ...mc.monthlyBands.map((b) => fromMicro(b.p50Usdg))];
+    const p90Series = [totalLiquid, ...mc.monthlyBands.map((b) => fromMicro(b.p90Usdg))];
 
     const runwayMo = netBurn <= 0 ? Infinity : totalLiquid / netBurn;
     const runwayText = netBurn <= 0 ? "∞ (Net +)" : `${runwayMo.toFixed(1)} mo`;
@@ -234,22 +276,45 @@
     chip.className = `chip ${alertCls}`;
     chip.textContent = `Alert: ${alertTier}`;
 
+    const depChip = document.getElementById("mc-deplete-chip");
+    depChip.textContent = `Depletion Prob: ${mc.depletionProbabilityPct}%`;
+    depChip.className =
+      mc.depletionProbabilityPct >= 80
+        ? "chip chip-red"
+        : mc.depletionProbabilityPct >= 30
+        ? "chip chip-amber"
+        : "chip chip-emerald";
+
+    const fmtMo = (m) => (m > 24 ? "24+" : String(m));
+    const mcRunwayStr =
+      mc.p10RunwayMonths > 24 && mc.p50RunwayMonths > 24 && mc.p90RunwayMonths > 24
+        ? "All 24+ mo"
+        : `${fmtMo(mc.p10RunwayMonths)}/${fmtMo(mc.p50RunwayMonths)}/${fmtMo(mc.p90RunwayMonths)} mo`;
+    document.getElementById("mc-dd-label").textContent = `avg max DD: ${(mc.avgMaxDrawdownBps / 100).toFixed(1)}%`;
     document.getElementById("hero-liquid").textContent = fmtUsd(totalLiquid);
     document.getElementById("hero-runway").textContent = runwayText;
-    document.getElementById("kpi-burn").textContent = fmtUsd(grossBurn);
-    document.getElementById("kpi-net-burn").textContent = netBurn <= 0 ? `+${fmtUsd(-netBurn)}` : fmtUsd(netBurn);
+    document.getElementById("kpi-burn").textContent = `${fmtCompact(grossBurn)} / ${netBurn <= 0 ? fmtCompact(-netBurn).replace("$", "+$") : fmtCompact(netBurn)}`;
+    document.getElementById("kpi-mc-runway").textContent = mcRunwayStr;
     document.getElementById("kpi-deplete").textContent = depleteMonth ? `Month ${depleteMonth}` : "Beyond 24 mo";
 
-    // Draw SVG runway chart
+    // Draw SVG Monte Carlo fan chart (p10-p90 shaded envelope + p50 median + base overlay)
     const svg = document.getElementById("runway-svg");
-    const maxY = Math.max(...points.map((p) => p.rem), 100000);
+    const maxY = Math.max(...p90Series, ...points.map((p) => p.rem), 100000);
     const padL = 58, padR = 16, padT = 18, padB = 28;
     const W = 560, H = 190;
     const sx = (m) => padL + (m / 24) * (W - padL - padR);
     const sy = (v) => H - padB - (v / maxY) * (H - padT - padB);
 
-    const linePts = points.map((p) => `${sx(p.m).toFixed(1)},${sy(p.rem).toFixed(1)}`).join(" ");
-    const areaPts = `${sx(0).toFixed(1)},${sy(0).toFixed(1)} ${linePts} ${sx(24).toFixed(1)},${sy(0).toFixed(1)}`;
+    const toPoly = (arr) => arr.map((v, m) => `${sx(m).toFixed(1)},${sy(v).toFixed(1)}`).join(" ");
+    const bandPts = [
+      ...p90Series.map((v, m) => `${sx(m).toFixed(1)},${sy(v).toFixed(1)}`),
+      ...p10Series
+        .slice()
+        .reverse()
+        .map((v, i) => `${sx(24 - i).toFixed(1)},${sy(v).toFixed(1)}`),
+    ].join(" ");
+    const basePts = points.map((p) => `${sx(p.m).toFixed(1)},${sy(p.rem).toFixed(1)}`).join(" ");
+    const medAreaPts = `${sx(0).toFixed(1)},${sy(0).toFixed(1)} ${toPoly(p50Series)} ${sx(24).toFixed(1)},${sy(0).toFixed(1)}`;
 
     let grid = "";
     [0, 0.25, 0.5, 0.75, 1].forEach((f) => {
@@ -263,15 +328,23 @@
 
     svg.innerHTML = `
       <defs>
+        <linearGradient id="mcBandGrad" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stop-color="#38bdf8" stop-opacity="0.28"/>
+          <stop offset="100%" stop-color="#f5b700" stop-opacity="0.12"/>
+        </linearGradient>
         <linearGradient id="runwayGrad" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0%" stop-color="#10b981" stop-opacity="0.38"/>
+          <stop offset="0%" stop-color="#10b981" stop-opacity="0.26"/>
           <stop offset="100%" stop-color="#10b981" stop-opacity="0.02"/>
         </linearGradient>
       </defs>
       ${grid}
-      <polygon points="${areaPts}" fill="url(#runwayGrad)" />
-      <polyline points="${linePts}" fill="none" stroke="#34d399" stroke-width="2.6" stroke-linejoin="round" />
-      <circle cx="${sx(0)}" cy="${sy(points[0].rem)}" r="4" fill="#38bdf8" />
+      <polygon points="${bandPts}" fill="url(#mcBandGrad)" />
+      <polygon points="${medAreaPts}" fill="url(#runwayGrad)" />
+      <polyline points="${basePts}" fill="none" stroke="#94a3b8" stroke-width="1.4" stroke-dasharray="2,3" />
+      <polyline points="${toPoly(p90Series)}" fill="none" stroke="#38bdf8" stroke-width="1.8" stroke-dasharray="5,3" />
+      <polyline points="${toPoly(p10Series)}" fill="none" stroke="#f5b700" stroke-width="1.8" stroke-dasharray="5,3" />
+      <polyline points="${toPoly(p50Series)}" fill="none" stroke="#34d399" stroke-width="2.6" stroke-linejoin="round" />
+      <circle cx="${sx(0)}" cy="${sy(totalLiquid)}" r="4" fill="#38bdf8" />
     `;
   }
 
@@ -292,7 +365,7 @@
   document.getElementById("preset-burn").addEventListener("click", () => applyPreset("burn"));
   document.getElementById("preset-sustain").addEventListener("click", () => applyPreset("sustain"));
   document.getElementById("preset-breach").addEventListener("click", () => applyPreset("breach"));
-  [elPayroll, elGrants, elOps, elReserve, elInflow, elEpochDay].forEach((el) => el.addEventListener("input", renderTreasury));
+  [elPayroll, elGrants, elOps, elReserve, elInflow, elEpochDay, elMcBurnVol, elMcInflowVol, elMcFreezeProb].forEach((el) => el.addEventListener("input", renderTreasury));
 
   // --- TAB 2: Milestone & Streaming Escrow ---
   const ESCROW_TEMPLATES = {
@@ -485,7 +558,7 @@
     escrowState.cancelled = true;
     escrowState.owedAtCancel = owed;
     escrowState.clawedBack = total - owed;
-    document.getElementById("escrow-action-banner").innerHTML = `<strong class="c-red">Stream Cancelled at Day ${escrowState.day}:</strong> <code>${fmtUsd(owed)}</code> remains owed to recipient; <code>${fmtUsd(escrowState.clawedBack)}</code> clawed back to funder. Zero wei created or lost.`;
+    document.getElementById("escrow-action-banner").innerHTML = `<strong class="c-red">Stream Cancelled at Day ${escrowState.day}:</strong> <code>${fmtUsd(owed)}</code> remains owed to recipient; <code>${fmtUsd(escrowState.clawedBack)}</code> clawed back to funder. Zero micro-USDG created or lost.`;
     renderEscrow();
   });
   document.getElementById("btn-reset-escrow").addEventListener("click", () => {
@@ -667,9 +740,106 @@
     btn.textContent = "Re-Verify Public RPCs Live";
   });
 
+  // --- Optional Read-Only EIP-1193 Wallet Connect (ZERO transactions or signatures) ---
+  const walletBtn = document.getElementById("btn-wallet-connect");
+  const walletBar = document.getElementById("wallet-bar");
+  const walletInfo = document.getElementById("wallet-bar-info");
+  const walletDismiss = document.getElementById("btn-wallet-dismiss");
+  let walletAccount = null;
+  let walletListenersBound = false;
+
+  const encodeAddrArg = (addr) => addr.toLowerCase().replace(/^0x/, "").padStart(64, "0");
+
+  async function refreshWalletReadOnly() {
+    const eth = window.ethereum;
+    if (!eth || !walletAccount) return;
+    try {
+      const chainHex = await eth.request({ method: "eth_chainId" });
+      const chainId = parseInt(chainHex, 16);
+      const profile = CHAIN_PROFILES.find((p) => p.chainId === chainId);
+      const balHex = await eth.request({ method: "eth_getBalance", params: [walletAccount, "latest"] });
+      const ethBal = (Number(BigInt(balHex || "0x0")) / 1e18).toFixed(4);
+
+      let usdgPart = `<span class="c-muted">USDG: unsupported chain (use MockUSDG on 46630)</span>`;
+      if (profile && profile.usdgAddress) {
+        const padded = encodeAddrArg(walletAccount);
+        const [uBalHex, frozenHex] = await Promise.all([
+          eth.request({ method: "eth_call", params: [{ to: profile.usdgAddress, data: `0x70a08231${padded}` }, "latest"] }).catch(() => null),
+          eth.request({ method: "eth_call", params: [{ to: profile.usdgAddress, data: `0xe5839836${padded}` }, "latest"] }).catch(() => null),
+        ]);
+        const usdgBal = uBalHex && uBalHex !== "0x" ? (Number(BigInt(uBalHex)) / UNIT).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : "—";
+        const isFrozen = frozenHex && frozenHex !== "0x" ? BigInt(frozenHex) !== 0n : null;
+        const freezeTag =
+          isFrozen === null
+            ? `<span class="c-muted">isFrozen: n/a</span>`
+            : isFrozen
+            ? `<span class="c-red">FROZEN</span>`
+            : `<span class="c-green">Clear</span>`;
+        usdgPart = `<span>USDG: <strong>${usdgBal}</strong> · Paxos: ${freezeTag}</span>`;
+      }
+
+      const chainLabel = profile ? `${profile.name} (${chainId})` : `Chain ${chainId}`;
+      walletBtn.textContent = `${shortAddr(walletAccount)} · Disconnect`;
+      walletBtn.classList.add("connected");
+      walletInfo.innerHTML = `<span class="chip chip-emerald">Read-Only Connected</span><code>${shortAddr(walletAccount)}</code><span>${chainLabel}</span><span>ETH: <strong>${ethBal}</strong></span>${usdgPart}`;
+      walletBar.classList.add("visible");
+    } catch {
+      walletInfo.innerHTML = `<span class="chip chip-amber">Read-Only Fallback</span><span>Could not query wallet RPC — simulation remains active.</span>`;
+      walletBar.classList.add("visible");
+    }
+  }
+
+  function disconnectWallet() {
+    walletAccount = null;
+    walletBtn.textContent = "Connect Wallet";
+    walletBtn.classList.remove("connected");
+    walletBar.classList.remove("visible");
+  }
+
+  walletBtn.addEventListener("click", async () => {
+    if (walletAccount) {
+      disconnectWallet();
+      return;
+    }
+    const eth = window.ethereum;
+    if (!eth || typeof eth.request !== "function") {
+      walletInfo.innerHTML = `<span class="chip chip-muted">Offline / No Wallet</span><span>No EIP-1193 wallet detected (e.g., MetaMask / Rabby). Read-only simulation remains active — zero transactions required.</span>`;
+      walletBar.classList.add("visible");
+      return;
+    }
+    try {
+      const accounts = await eth.request({ method: "eth_requestAccounts" });
+      const first = Array.isArray(accounts) && typeof accounts[0] === "string" ? accounts[0] : "";
+      if (!/^0x[0-9a-fA-F]{40}$/.test(first)) {
+        walletInfo.innerHTML = `<span class="chip chip-muted">No Account</span><span>No valid EVM account shared. Staying in read-only simulation mode.</span>`;
+        walletBar.classList.add("visible");
+        return;
+      }
+      walletAccount = first;
+      if (!walletListenersBound && typeof eth.on === "function") {
+        walletListenersBound = true;
+        eth.on("accountsChanged", (accs) => {
+          const next = Array.isArray(accs) && typeof accs[0] === "string" ? accs[0] : "";
+          if (!/^0x[0-9a-fA-F]{40}$/.test(next)) disconnectWallet();
+          else {
+            walletAccount = next;
+            refreshWalletReadOnly();
+          }
+        });
+        eth.on("chainChanged", () => {
+          if (walletAccount) refreshWalletReadOnly();
+        });
+      }
+      await refreshWalletReadOnly();
+    } catch {
+      walletInfo.innerHTML = `<span class="chip chip-amber">Cancelled</span><span>Wallet connection rejected or unavailable. Staying in read-only simulation mode.</span>`;
+      walletBar.classList.add("visible");
+    }
+  });
+  walletDismiss.addEventListener("click", () => walletBar.classList.remove("visible"));
+
   // --- Initial Render ---
   renderTreasury();
   renderEscrow();
   runComplianceBatch();
   renderTelemetry(EMBEDDED_TELEMETRY);
-})();

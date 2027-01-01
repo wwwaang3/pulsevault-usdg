@@ -27,6 +27,9 @@ contract USDGTreasuryVault is Ownable2StepLite, ReentrancyGuardLite {
     error AccountStillFrozen();
     error CannotRescueCoreAsset();
     error SlippageExceeded();
+    error PolicyTimelockRequired();
+    error NoPendingPolicy();
+    error PolicyTimelockNotElapsed();
 
     uint8 public constant BUCKET_PAYROLL = 0;
     uint8 public constant BUCKET_GRANTS = 1;
@@ -37,6 +40,8 @@ contract USDGTreasuryVault is Ownable2StepLite, ReentrancyGuardLite {
     // 1 USDG virtual offset prevents ERC-4626 first-depositor inflation & donation attacks.
     uint256 public constant VIRTUAL_ASSETS = 1e6;
     uint256 public constant VIRTUAL_SHARES = 1e6;
+    // Loosening a finite bucket policy (raising cap, removing cap via 0, or shortening window) requires 24h delay.
+    uint256 public constant POLICY_DELAY = 24 hours;
 
     bytes32 private constant EIP712_DOMAIN_TYPEHASH =
         keccak256("EIP712Domain(string name,string version,uint256 chainId,address verifyingContract)");
@@ -66,7 +71,15 @@ contract USDGTreasuryVault is Ownable2StepLite, ReentrancyGuardLite {
         uint256 epochSpent;
     }
 
+    struct PendingPolicy {
+        uint256 epochDuration;
+        uint256 epochCap;
+        uint64 executeAfter;
+        bool exists;
+    }
+
     BucketConfig[4] private _buckets;
+    mapping(uint8 => PendingPolicy) private _pendingPolicies;
     uint256 public totalBucketBalances;
 
     // Paxos-freeze quarantine ledger (isolated so frozen accounts never brick healthy LPs or batches)
@@ -86,6 +99,10 @@ contract USDGTreasuryVault is Ownable2StepLite, ReentrancyGuardLite {
     );
     event BucketFunded(uint8 indexed bucketId, address indexed funder, uint256 amount);
     event BucketReallocated(uint8 indexed fromBucket, uint8 indexed toBucket, uint256 amount);
+    event BucketPolicyQueued(
+        uint8 indexed bucketId, uint256 epochDuration, uint256 epochCap, uint64 executeAfter
+    );
+    event BucketPolicyCancelled(uint8 indexed bucketId);
     event BucketPolicyUpdated(uint8 indexed bucketId, uint256 epochDuration, uint256 epochCap);
     event Disbursed(uint8 indexed bucketId, address indexed recipient, uint256 amount);
     event PayoutQuarantined(uint8 indexed bucketId, address indexed recipient, uint256 amount);
@@ -157,6 +174,11 @@ contract USDGTreasuryVault is Ownable2StepLite, ReentrancyGuardLite {
     function getBucket(uint8 bucketId) external view returns (BucketConfig memory) {
         if (bucketId >= BUCKET_COUNT) revert InvalidBucket();
         return _buckets[bucketId];
+    }
+
+    function getPendingPolicy(uint8 bucketId) external view returns (PendingPolicy memory) {
+        if (bucketId >= BUCKET_COUNT) revert InvalidBucket();
+        return _pendingPolicies[bucketId];
     }
 
     function solvencyHealthy() external view returns (bool) {
@@ -271,12 +293,74 @@ contract USDGTreasuryVault is Ownable2StepLite, ReentrancyGuardLite {
         emit BucketReallocated(fromBucket, toBucket, amount);
     }
 
+    /// @notice Immediately applies a tightening bucket policy (setting an initial finite cap,
+    ///         lowering a finite cap, or lengthening `epochDuration`). Loosening changes (setting
+    ///         `epochCap = 0` unlimited, raising a finite cap, or shortening `epochDuration`) must
+    ///         go through `queueBucketPolicy` + `POLICY_DELAY` + `executeBucketPolicy`.
     function setBucketPolicy(uint8 bucketId, uint256 epochDuration, uint256 epochCap)
         external
         onlyOwner
     {
         if (bucketId >= BUCKET_COUNT) revert InvalidBucket();
         if (epochDuration == 0) revert ZeroAmount();
+        BucketConfig storage b = _buckets[bucketId];
+        if (_isPolicyLoosening(b.epochDuration, b.epochCap, epochDuration, epochCap)) {
+            revert PolicyTimelockRequired();
+        }
+        if (_pendingPolicies[bucketId].exists) {
+            delete _pendingPolicies[bucketId];
+            emit BucketPolicyCancelled(bucketId);
+        }
+        _applyBucketPolicy(bucketId, epochDuration, epochCap);
+    }
+
+    /// @notice Queues any bucket policy update (mandatory for loosening changes) behind `POLICY_DELAY`.
+    function queueBucketPolicy(uint8 bucketId, uint256 epochDuration, uint256 epochCap)
+        external
+        onlyOwner
+    {
+        if (bucketId >= BUCKET_COUNT) revert InvalidBucket();
+        if (epochDuration == 0) revert ZeroAmount();
+        uint64 executeAfter = uint64(block.timestamp + POLICY_DELAY);
+        _pendingPolicies[bucketId] = PendingPolicy({
+            epochDuration: epochDuration,
+            epochCap: epochCap,
+            executeAfter: executeAfter,
+            exists: true
+        });
+        emit BucketPolicyQueued(bucketId, epochDuration, epochCap, executeAfter);
+    }
+
+    function cancelBucketPolicy(uint8 bucketId) external onlyOwner {
+        if (bucketId >= BUCKET_COUNT) revert InvalidBucket();
+        if (!_pendingPolicies[bucketId].exists) revert NoPendingPolicy();
+        delete _pendingPolicies[bucketId];
+        emit BucketPolicyCancelled(bucketId);
+    }
+
+    function executeBucketPolicy(uint8 bucketId) external onlyOwner {
+        if (bucketId >= BUCKET_COUNT) revert InvalidBucket();
+        PendingPolicy memory p = _pendingPolicies[bucketId];
+        if (!p.exists) revert NoPendingPolicy();
+        if (block.timestamp < p.executeAfter) revert PolicyTimelockNotElapsed();
+        delete _pendingPolicies[bucketId];
+        _applyBucketPolicy(bucketId, p.epochDuration, p.epochCap);
+    }
+
+    function _isPolicyLoosening(
+        uint256 oldDuration,
+        uint256 oldCap,
+        uint256 newDuration,
+        uint256 newCap
+    ) private pure returns (bool) {
+        if (oldCap == 0) {
+            // Switching from unlimited (0) to any finite cap (> 0) tightens the policy.
+            return false;
+        }
+        return newCap == 0 || newCap > oldCap || newDuration < oldDuration;
+    }
+
+    function _applyBucketPolicy(uint8 bucketId, uint256 epochDuration, uint256 epochCap) private {
         BucketConfig storage b = _buckets[bucketId];
         b.epochDuration = epochDuration;
         b.epochCap = epochCap;

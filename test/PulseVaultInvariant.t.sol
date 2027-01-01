@@ -17,6 +17,8 @@ contract PulseVaultHandler is Test {
     address[] public actors;
     uint256[] public streamIds;
     uint256 public ghostDonations;
+    uint256 public ghostPolicyTimelockViolations;
+    uint256 public ghostDisputeDelayViolations;
 
     uint256 constant ONE = 1e6;
 
@@ -147,15 +149,54 @@ contract PulseVaultHandler is Test {
         try escrow.approveMilestone(id, 0) {} catch {}
     }
 
-    function disputeAndResolve(uint256 streamIdx, uint256 splitBps) external {
+    function freezeDispute(uint256 streamIdx) external {
         if (streamIds.length == 0) return;
         uint256 id = streamIds[streamIdx % streamIds.length];
         vm.prank(owner);
-        try escrow.freezeDispute(id) {
-            uint256 rem = escrow.remainingReserved(id);
-            uint256 recPay = (rem * bound(splitBps, 0, 10_000)) / 10_000;
-            vm.prank(owner);
-            try escrow.resolveDispute(id, recPay, rem - recPay) {} catch {}
+        try escrow.freezeDispute(id) {} catch {}
+    }
+
+    function resolveDispute(uint256 streamIdx, uint256 splitBps) external {
+        if (streamIds.length == 0) return;
+        uint256 id = streamIds[streamIdx % streamIds.length];
+        MilestoneStreamEscrow.Stream memory s = escrow.getStream(id);
+        bool tooEarly = !s.disputed || block.timestamp < uint256(s.disputedAt) + escrow.DISPUTE_DELAY();
+        uint256 rem = escrow.remainingReserved(id);
+        uint256 recPay = (rem * bound(splitBps, 0, 10_000)) / 10_000;
+        vm.prank(owner);
+        try escrow.resolveDispute(id, recPay, rem - recPay) {
+            if (tooEarly) ghostDisputeDelayViolations++;
+        } catch {}
+    }
+
+    function directSetBucketPolicy(uint8 rawBucket, uint96 rawCap, uint32 rawDur) external {
+        uint8 b = rawBucket % 4;
+        USDGTreasuryVault.BucketConfig memory prev = vault.getBucket(b);
+        uint256 newDur = bound(rawDur, 1 days, 90 days);
+        uint256 newCap = rawCap % 5 == 0 ? 0 : bound(rawCap, 1 * ONE, 600_000 * ONE);
+        bool loosening = prev.epochCap > 0
+            && (newCap == 0 || newCap > prev.epochCap || newDur < prev.epochDuration);
+        vm.prank(owner);
+        try vault.setBucketPolicy(b, newDur, newCap) {
+            if (loosening) ghostPolicyTimelockViolations++;
+        } catch {}
+    }
+
+    function queueBucketPolicy(uint8 rawBucket, uint96 rawCap, uint32 rawDur) external {
+        uint8 b = rawBucket % 4;
+        uint256 newDur = bound(rawDur, 1 days, 90 days);
+        uint256 newCap = rawCap % 5 == 0 ? 0 : bound(rawCap, 1 * ONE, 600_000 * ONE);
+        vm.prank(owner);
+        try vault.queueBucketPolicy(b, newDur, newCap) {} catch {}
+    }
+
+    function executeBucketPolicy(uint8 rawBucket) external {
+        uint8 b = rawBucket % 4;
+        USDGTreasuryVault.PendingPolicy memory p = vault.getPendingPolicy(b);
+        bool tooEarly = !p.exists || block.timestamp < p.executeAfter;
+        vm.prank(owner);
+        try vault.executeBucketPolicy(b) {
+            if (tooEarly) ghostPolicyTimelockViolations++;
         } catch {}
     }
 
@@ -304,5 +345,24 @@ contract PulseVaultInvariantTest is StdInvariant, Test {
         }
         assertEq(vSum, vault.totalQuarantined());
         assertEq(eSum, escrow.totalQuarantined());
+    }
+
+    function invariant_QuarantineNeverExceedsBalances() public view {
+        assertLe(vault.totalQuarantined(), usdg.balanceOf(address(vault)));
+        assertLe(escrow.totalQuarantined(), usdg.balanceOf(address(escrow)));
+    }
+
+    function invariant_TimelocksAndArbiterSeparationEnforced() public view {
+        assertEq(handler.ghostPolicyTimelockViolations(), 0);
+        assertEq(handler.ghostDisputeDelayViolations(), 0);
+
+        uint256 nextId = escrow.nextStreamId();
+        for (uint256 id = 1; id < nextId; id++) {
+            MilestoneStreamEscrow.Stream memory s = escrow.getStream(id);
+            assertTrue(s.arbiter != s.funder && s.arbiter != s.recipient);
+            if (s.disputed) {
+                assertGt(s.disputedAt, 0);
+            }
+        }
     }
 }

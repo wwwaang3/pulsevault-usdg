@@ -7,11 +7,11 @@
   "type": "module",
   "scripts": {
     "typecheck": "tsc --noEmit",
-    "build": "tsc",
-    "build:sdk": "tsc",
-    "test:sdk": "tsc && node --test dist/risk.test.js",
+    "build": "tsc && cp dist/risk.js docs/risk.js",
+    "build:sdk": "tsc && cp dist/risk.js docs/risk.js",
+    "test:sdk": "tsc && cp dist/risk.js docs/risk.js && node --test dist/risk.test.js",
     "verify:chains": "node scripts/verify-chains.mjs",
-    "ui:check": "node --check docs/app.js && node --check scripts/verify-chains.mjs",
+    "ui:check": "node --check docs/app.js && node --check docs/risk.js && node --check scripts/verify-chains.mjs",
     "ui:serve": "python3 -m http.server 4174 --directory docs"
   },
   "devDependencies": {

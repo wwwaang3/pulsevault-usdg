@@ -7,6 +7,7 @@ import {USDGTreasuryVault} from "../contracts/USDGTreasuryVault.sol";
 import {MilestoneStreamEscrow} from "../contracts/MilestoneStreamEscrow.sol";
 import {RobinhoodChainAdapter} from "../contracts/RobinhoodChainAdapter.sol";
 import {Ownable2StepLite, SafeUSDGLib} from "../contracts/SecurityPrimitives.sol";
+import {DeployPulseVault} from "../script/Deploy.s.sol";
 
 contract PlainERC20 {
     mapping(address => uint256) public balanceOf;
@@ -500,11 +501,23 @@ contract PulseVaultTest is Test {
         vm.warp(t0 + 30 days);
         vm.prank(arbiter);
         escrow.freezeDispute(id);
+        assertEq(escrow.disputeUnlockTime(id), t0 + 30 days + escrow.DISPUTE_DELAY());
 
         vm.prank(alice);
         vm.expectRevert(MilestoneStreamEscrow.StreamDisputed.selector);
         escrow.withdraw(id);
 
+        // Immediate resolution must revert before DISPUTE_DELAY (24h)
+        vm.prank(arbiter);
+        vm.expectRevert(MilestoneStreamEscrow.DisputeDelayNotElapsed.selector);
+        escrow.resolveDispute(id, 35_000 * ONE, 65_000 * ONE);
+
+        vm.warp(t0 + 30 days + escrow.DISPUTE_DELAY() - 1);
+        vm.prank(arbiter);
+        vm.expectRevert(MilestoneStreamEscrow.DisputeDelayNotElapsed.selector);
+        escrow.resolveDispute(id, 35_000 * ONE, 65_000 * ONE);
+
+        vm.warp(t0 + 30 days + escrow.DISPUTE_DELAY());
         vm.prank(arbiter);
         vm.expectRevert(MilestoneStreamEscrow.InvalidResolution.selector);
         escrow.resolveDispute(id, 50_000 * ONE, 40_000 * ONE);
@@ -513,6 +526,7 @@ contract PulseVaultTest is Test {
         uint256 funderBefore = usdg.balanceOf(funder);
         vm.prank(arbiter);
         escrow.resolveDispute(id, 35_000 * ONE, 65_000 * ONE);
+        assertEq(escrow.disputeUnlockTime(id), 0);
         assertEq(usdg.balanceOf(alice), aliceBefore + 35_000 * ONE);
         assertEq(usdg.balanceOf(funder), funderBefore + 65_000 * ONE);
         assertEq(escrow.totalReserved(), 0);
@@ -1073,6 +1087,7 @@ contract PulseVaultTest is Test {
         usdg.freeze(funder);
         vm.stopPrank();
 
+        vm.warp(t0 + escrow.DISPUTE_DELAY());
         vm.prank(arbiter);
         escrow.resolveDispute(id, 30_000 * ONE, 20_000 * ONE);
         assertEq(escrow.totalReserved(), 0);
@@ -1247,6 +1262,7 @@ contract PulseVaultTest is Test {
 
         vm.startPrank(arbiter);
         escrow.freezeDispute(id);
+        vm.warp(t0 + escrow.DISPUTE_DELAY());
         escrow.resolveDispute(id, recPay, funBack);
         vm.stopPrank();
 
@@ -1254,5 +1270,184 @@ contract PulseVaultTest is Test {
         assertEq(usdg.balanceOf(funder) - funderBefore, funBack);
         assertEq(escrow.totalReserved(), 0);
         assertTrue(escrow.solvencyHealthy());
+    }
+
+    // --- 7. Wave 15 Security Hardening & Spec Parity Tests ---
+
+    function test_Escrow_ArbiterCannotBeFunderOrRecipient() public {
+        uint64 t0 = uint64(block.timestamp);
+        uint256[] memory empty = new uint256[](0);
+
+        // Self-arbitration by funder must revert
+        vm.prank(funder);
+        vm.expectRevert(MilestoneStreamEscrow.InvalidArbiter.selector);
+        escrow.createStream(alice, funder, 1_000 * ONE, empty, t0, t0, t0 + 10 days);
+
+        // Self-arbitration by recipient must revert
+        vm.prank(funder);
+        vm.expectRevert(MilestoneStreamEscrow.InvalidArbiter.selector);
+        escrow.createStream(alice, alice, 1_000 * ONE, empty, t0, t0, t0 + 10 days);
+
+        // Same guard enforced early in createStreamWithPermit (before touching permit nonce)
+        uint256 dl = t0 + 1 hours;
+        (uint8 v, bytes32 r, bytes32 s) = _signPermit(FUNDER_PK, funder, address(escrow), 1_000 * ONE, 0, dl);
+        vm.prank(funder);
+        vm.expectRevert(MilestoneStreamEscrow.InvalidArbiter.selector);
+        escrow.createStreamWithPermit(
+            alice, funder, 1_000 * ONE, empty, t0, t0, t0 + 10 days, dl, v, r, s
+        );
+        assertEq(usdg.nonces(funder), 0);
+    }
+
+    function test_Vault_PolicyTimelockEnforcedForLooseningAndInstantForTightening() public {
+        uint8 payroll = vault.BUCKET_PAYROLL(); // initially 30 days, 150,000 USDG cap
+
+        // Tightening (lowering cap & lengthening window) executes immediately
+        vm.prank(owner);
+        vault.setBucketPolicy(payroll, 60 days, 100_000 * ONE);
+        assertEq(vault.getBucket(payroll).epochCap, 100_000 * ONE);
+        assertEq(vault.getBucket(payroll).epochDuration, 60 days);
+
+        // Removing cap (0 = unlimited), raising cap, or shortening duration MUST revert directly
+        vm.prank(owner);
+        vm.expectRevert(USDGTreasuryVault.PolicyTimelockRequired.selector);
+        vault.setBucketPolicy(payroll, 60 days, 0);
+
+        vm.prank(owner);
+        vm.expectRevert(USDGTreasuryVault.PolicyTimelockRequired.selector);
+        vault.setBucketPolicy(payroll, 60 days, 200_000 * ONE);
+
+        vm.prank(owner);
+        vm.expectRevert(USDGTreasuryVault.PolicyTimelockRequired.selector);
+        vault.setBucketPolicy(payroll, 7 days, 100_000 * ONE);
+
+        // Queue loosening policy -> blocked until POLICY_DELAY (24h)
+        uint256 queuedAt = block.timestamp;
+        vm.prank(owner);
+        vault.queueBucketPolicy(payroll, 30 days, 250_000 * ONE);
+        assertTrue(vault.getPendingPolicy(payroll).exists);
+        assertEq(vault.getPendingPolicy(payroll).executeAfter, queuedAt + vault.POLICY_DELAY());
+
+        vm.prank(owner);
+        vm.expectRevert(USDGTreasuryVault.PolicyTimelockNotElapsed.selector);
+        vault.executeBucketPolicy(payroll);
+
+        vm.warp(queuedAt + vault.POLICY_DELAY() - 1);
+        vm.prank(owner);
+        vm.expectRevert(USDGTreasuryVault.PolicyTimelockNotElapsed.selector);
+        vault.executeBucketPolicy(payroll);
+
+        // Tightening cancels stale pending loosening policy
+        vm.prank(owner);
+        vault.setBucketPolicy(payroll, 60 days, 80_000 * ONE);
+        assertFalse(vault.getPendingPolicy(payroll).exists);
+        vm.prank(owner);
+        vm.expectRevert(USDGTreasuryVault.NoPendingPolicy.selector);
+        vault.executeBucketPolicy(payroll);
+
+        // Explicit cancel works too
+        vm.prank(owner);
+        vault.queueBucketPolicy(payroll, 30 days, 0);
+        vm.prank(owner);
+        vault.cancelBucketPolicy(payroll);
+        assertFalse(vault.getPendingPolicy(payroll).exists);
+
+        // Full queue -> wait 24h -> execute succeeds for cap=0 (unlimited)
+        uint256 t2 = block.timestamp;
+        vm.prank(owner);
+        vault.queueBucketPolicy(payroll, 30 days, 0);
+        vm.warp(t2 + vault.POLICY_DELAY());
+        vm.prank(owner);
+        vault.executeBucketPolicy(payroll);
+        assertEq(vault.getBucket(payroll).epochCap, 0);
+        assertEq(vault.getBucket(payroll).epochDuration, 30 days);
+        assertFalse(vault.getPendingPolicy(payroll).exists);
+    }
+
+    function test_Vault_EIP712MatchesManual32ByteArrayEncoding() public {
+        uint8 grants = vault.BUCKET_GRANTS();
+        vm.startPrank(funder);
+        usdg.approve(address(vault), 50_000 * ONE);
+        vault.fundBucket(grants, 50_000 * ONE);
+        vm.stopPrank();
+
+        address[] memory rec = new address[](2);
+        rec[0] = alice;
+        rec[1] = carol;
+        uint256[] memory amts = new uint256[](2);
+        amts[0] = 5_000 * ONE;
+        amts[1] = 7_500 * ONE;
+        uint256 dl = block.timestamp + 1 days;
+
+        // Per EIP-712 encodeData for address[] / uint256[], each element is 32-byte word encoded.
+        bytes32 specRecipientsHash = keccak256(abi.encode(rec[0], rec[1]));
+        bytes32 specAmountsHash = keccak256(abi.encode(amts[0], amts[1]));
+        assertEq(specRecipientsHash, keccak256(abi.encodePacked(rec)));
+        assertEq(specAmountsHash, keccak256(abi.encodePacked(amts)));
+
+        bytes32 structHash = keccak256(
+            abi.encode(vault.DISBURSE_TYPEHASH(), grants, specRecipientsHash, specAmountsHash, 0, dl)
+        );
+        bytes32 digest =
+            keccak256(abi.encodePacked("\x19\x01", vault.DOMAIN_SEPARATOR(), structHash));
+        (uint8 v, bytes32 r, bytes32 s) = vm.sign(SIGNER_PK, digest);
+
+        vault.executeSignedDisbursement(grants, rec, amts, dl, v, r, s);
+        assertEq(vault.nonces(signer), 1);
+    }
+
+    function test_Deploy_RejectsCollapsedArbiterRoles() public {
+        DeployPulseVault script = new DeployPulseVault();
+        uint256 testPk = uint256(keccak256("pulsevault-unit-test-ephemeral-key"));
+        address deployer = vm.addr(testPk);
+
+        vm.setEnv("DEPLOYER_PRIVATE_KEY", vm.toString(testPk));
+        vm.setEnv("TREASURY_OWNER", vm.toString(owner));
+        vm.setEnv("ARBITER_ADDRESS", vm.toString(deployer));
+        vm.expectRevert(
+            abi.encodeWithSelector(
+                DeployPulseVault.InvalidDeploymentConfig.selector,
+                "ARBITER_ADDRESS must differ from deployer and owner"
+            )
+        );
+        script.run();
+
+        vm.setEnv("ARBITER_ADDRESS", vm.toString(owner));
+        vm.expectRevert(
+            abi.encodeWithSelector(
+                DeployPulseVault.InvalidDeploymentConfig.selector,
+                "ARBITER_ADDRESS must differ from deployer and owner"
+            )
+        );
+        script.run();
+    }
+
+    function test_Vault_DisburseBatchGasSizes_1_10_50() public {
+        uint8 ops = vault.BUCKET_OPS();
+        vm.startPrank(funder);
+        usdg.approve(address(vault), 100_000 * ONE);
+        vault.fundBucket(ops, 100_000 * ONE);
+        vm.stopPrank();
+
+        uint256[] memory sizes = new uint256[](3);
+        sizes[0] = 1;
+        sizes[1] = 10;
+        sizes[2] = 50;
+
+        for (uint256 k = 0; k < sizes.length; k++) {
+            uint256 n = sizes[k];
+            address[] memory rec = new address[](n);
+            uint256[] memory amts = new uint256[](n);
+            for (uint256 i = 0; i < n; i++) {
+                rec[i] = address(uint160(0x5000 + i));
+                amts[i] = 10 * ONE;
+            }
+            vm.prank(owner);
+            uint256 g0 = gasleft();
+            vault.disburseBatch(ops, rec, amts);
+            uint256 used = g0 - gasleft();
+            assertGt(used, 0);
+            emit log_named_uint(string.concat("disburseBatch_gas_", vm.toString(n)), used);
+        }
     }
 }

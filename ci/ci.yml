@@ -1,0 +1,49 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  foundry:
+    name: Foundry Tests & Invariants
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Install Foundry
+        uses: foundry-rs/foundry-toolchain@v1
+
+      - name: Check Solidity compile & run tests + invariants
+        run: forge test --summary
+
+  sdk-and-ui:
+    name: TypeScript SDK & Dashboard Checks
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Typecheck
+        run: npm run typecheck
+
+      - name: Build & test SDK (syncs docs/risk.js)
+        run: npm run test:sdk
+
+      - name: Check dashboard JS syntax
+        run: npm run ui:check
+
+      - name: Ensure docs/risk.js is up to date
+        run: git diff --exit-code docs/risk.js

@@ -16,16 +16,20 @@ contract MilestoneStreamEscrow is ReentrancyGuardLite {
     error ZeroAddress();
     error ZeroAmount();
     error InvalidSchedule();
+    error InvalidArbiter();
     error Unauthorized();
     error StreamCancelled();
     error StreamDisputed();
     error StreamNotDisputed();
+    error DisputeDelayNotElapsed();
     error InvalidMilestone();
     error MilestoneAlreadyApproved();
     error InvalidResolution();
     error NothingToClaim();
     error AccountStillFrozen();
     error InvalidSignature();
+
+    uint256 public constant DISPUTE_DELAY = 24 hours;
 
     struct Milestone {
         uint256 amount;
@@ -49,6 +53,7 @@ contract MilestoneStreamEscrow is ReentrancyGuardLite {
         bool disputed;
         bool cancelled;
         uint8 milestoneCount;
+        uint64 disputedAt;
     }
 
     IUSDG public immutable usdg;
@@ -73,7 +78,7 @@ contract MilestoneStreamEscrow is ReentrancyGuardLite {
     );
     event MilestoneApproved(uint256 indexed streamId, uint8 indexed milestoneIndex, uint256 amount);
     event Withdrawn(uint256 indexed streamId, address indexed recipient, uint256 amount, bool quarantined);
-    event DisputeFrozen(uint256 indexed streamId, address indexed arbiter);
+    event DisputeFrozen(uint256 indexed streamId, address indexed arbiter, uint64 unlockTime);
     event DisputeResolved(
         uint256 indexed streamId,
         address indexed arbiter,
@@ -100,6 +105,7 @@ contract MilestoneStreamEscrow is ReentrancyGuardLite {
         uint64 endTime
     ) public nonReentrant returns (uint256 streamId) {
         if (recipient == address(0) || arbiter == address(0)) revert ZeroAddress();
+        if (arbiter == msg.sender || arbiter == recipient) revert InvalidArbiter();
         if (endTime <= startTime || cliffTime < startTime || cliffTime > endTime) {
             revert InvalidSchedule();
         }
@@ -162,6 +168,7 @@ contract MilestoneStreamEscrow is ReentrancyGuardLite {
         bytes32 s
     ) external returns (uint256 streamId) {
         if (recipient == address(0) || arbiter == address(0)) revert ZeroAddress();
+        if (arbiter == msg.sender || arbiter == recipient) revert InvalidArbiter();
         if (endTime <= startTime || cliffTime < startTime || cliffTime > endTime) {
             revert InvalidSchedule();
         }
@@ -291,13 +298,19 @@ contract MilestoneStreamEscrow is ReentrancyGuardLite {
         emit StreamCancelledEvent(streamId, owed, clawback);
     }
 
+    function disputeUnlockTime(uint256 streamId) external view returns (uint256) {
+        Stream storage s = _streams[streamId];
+        return s.disputed ? uint256(s.disputedAt) + DISPUTE_DELAY : 0;
+    }
+
     function freezeDispute(uint256 streamId) external {
         Stream storage s = _streams[streamId];
         if (msg.sender != s.arbiter) revert Unauthorized();
         if (s.cancelled) revert StreamCancelled();
         if (s.disputed) revert StreamDisputed();
         s.disputed = true;
-        emit DisputeFrozen(streamId, msg.sender);
+        s.disputedAt = uint64(block.timestamp);
+        emit DisputeFrozen(streamId, msg.sender, uint64(block.timestamp + DISPUTE_DELAY));
     }
 
     function resolveDispute(uint256 streamId, uint256 recipientPayout, uint256 funderClawback)
@@ -307,12 +320,16 @@ contract MilestoneStreamEscrow is ReentrancyGuardLite {
         Stream storage s = _streams[streamId];
         if (msg.sender != s.arbiter) revert Unauthorized();
         if (!s.disputed) revert StreamNotDisputed();
+        if (block.timestamp < uint256(s.disputedAt) + DISPUTE_DELAY) {
+            revert DisputeDelayNotElapsed();
+        }
 
         uint256 remaining = remainingReserved(streamId);
         if (recipientPayout + funderClawback != remaining) revert InvalidResolution();
 
         // Finalize stream atomically
         s.disputed = false;
+        s.disputedAt = 0;
         s.cancelled = true;
         s.cancelledAt = uint64(block.timestamp);
         s.withdrawn += recipientPayout;

@@ -15,7 +15,7 @@
     <meta property="og:image" content="https://wwwaang3.github.io/pulsevault-usdg/media/01-treasury-studio.jpg" />
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="twitter:title" content="PulseVault USDG — Arbitrum &amp; Robinhood Chain Treasury Vault" />
-    <meta name="twitter:description" content="Paxos USDG programmable treasury, milestone streaming escrow &amp; zero-contagion freeze quarantine. 42 unit/fuzz tests + 7 invariants (12,288 calls) + 24 SDK tests." />
+    <meta name="twitter:description" content="Paxos USDG programmable treasury, milestone streaming escrow &amp; zero-contagion freeze quarantine. 47 unit/fuzz tests + 9 invariants (12,288 calls) + 24 SDK tests." />
     <meta name="twitter:image" content="https://wwwaang3.github.io/pulsevault-usdg/media/01-treasury-studio.jpg" />
     <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23070b14'/%3E%3Cpath d='M16 4L27 9V17C27 23 22 27 16 29C10 27 5 23 5 17V9L16 4Z' stroke='%2334d399' stroke-width='2.2' fill='%2310b981' fill-opacity='.2'/%3E%3Cpath d='M9 17H13L15 12L17.5 21L19.5 17H23' stroke='%2338bdf8' stroke-width='2' stroke-linecap='round' fill='none'/%3E%3C/svg%3E" />
     <link rel="stylesheet" href="./styles.css" />
@@ -41,9 +41,15 @@
         <span class="pill pill-emerald">Robinhood · 4663/46630</span>
         <span class="pill pill-cyan">Arbitrum · 42161/421614</span>
         <span class="pill pill-amber">Paxos USDG · 6 dec</span>
-        <span class="pill pill-muted">$0.00 Spend</span>
+        <span class="pill pill-muted">Interactive Sim · Testnet Ready</span>
+        <button class="wallet-btn" id="btn-wallet-connect" type="button">Connect Wallet</button>
       </div>
     </header>
+
+    <div class="wallet-bar" id="wallet-bar" role="status" aria-live="polite">
+      <div class="wallet-bar-info" id="wallet-bar-info"></div>
+      <button class="btn btn-ghost btn-sm" id="btn-wallet-dismiss" type="button">Close</button>
+    </div>
 
     <main class="shell">
       <section class="hero">
@@ -64,7 +70,7 @@
           </div>
           <div class="stat">
             <span class="stat-label">Foundry Proofs</span>
-            <strong class="stat-val">42+7 PASS</strong>
+            <strong class="stat-val">47+9 PASS</strong>
           </div>
           <div class="stat">
             <span class="stat-label">Solvency Invariant</span>
@@ -136,21 +142,42 @@
 
           <div class="card">
             <div class="card-head">
-              <h2>24-Month Runway Curve &amp; Share-Pool Safety</h2>
-              <span class="chip chip-emerald">Virtual Offset 1e6</span>
+              <h2>Monte Carlo Runway Fan Chart (500 Paths)</h2>
+              <span class="chip chip-emerald" id="mc-deplete-chip">Depletion: 100%</span>
             </div>
             <p class="hint">
-              Projected liquid <code>USDG</code> balance over 24 months (net of monthly inflow), plus live simulation of an ERC-4626 first-depositor donation attack blocked by <code>VIRTUAL_OFFSET = 1e6</code>.
+              Powered live by <code>simulateMonteCarloRunway()</code> (<code>src/risk.ts</code>) over 6-decimal integer USDG math. Adjust volatility &amp; Paxos freeze-shock parameters below.
             </p>
-            <svg class="svg-chart" id="runway-svg" viewBox="0 0 560 190" aria-label="24-month USDG runway projection"></svg>
+            <div class="mc-controls">
+              <label>
+                <span>Burn Volatility: <strong id="mc-burn-label">±15%</strong></span>
+                <input id="mc-burn-vol" type="range" min="0" max="50" step="5" value="15" />
+              </label>
+              <label>
+                <span>Inflow Volatility: <strong id="mc-inflow-label">±20%</strong></span>
+                <input id="mc-inflow-vol" type="range" min="0" max="50" step="5" value="20" />
+              </label>
+              <label>
+                <span>Freeze Shock/Mo: <strong id="mc-freeze-label">5%</strong></span>
+                <input id="mc-freeze-prob" type="range" min="0" max="25" step="5" value="5" />
+              </label>
+            </div>
+            <svg class="svg-chart" id="runway-svg" viewBox="0 0 560 190" aria-label="24-month USDG Monte Carlo runway fan chart"></svg>
+            <div class="chart-legend">
+              <span><i class="legend-dot" style="background:#38bdf8"></i>p90 upside</span>
+              <span><i class="legend-dot" style="background:#34d399"></i>p50 median</span>
+              <span><i class="legend-dot" style="background:#f5b700"></i>p10 downside</span>
+              <span><i class="legend-dot" style="background:#94a3b8"></i>deterministic base</span>
+              <span class="c-muted" id="mc-dd-label">avg max DD: —</span>
+            </div>
             <div class="metric-strip">
-              <div class="mini-kpi"><span>Gross Burn/Mo</span><strong id="kpi-burn">$90,000</strong></div>
-              <div class="mini-kpi"><span>Net Burn/Mo</span><strong id="kpi-net-burn">$80,000</strong></div>
-              <div class="mini-kpi"><span>Depletion</span><strong id="kpi-deplete">Month 8</strong></div>
+              <div class="mini-kpi"><span>Gross / Net Burn</span><strong id="kpi-burn">$90k / $80k</strong></div>
+              <div class="mini-kpi"><span>p10 / p50 / p90</span><strong id="kpi-mc-runway" class="c-cyan">7 / 8 / 9 mo</strong></div>
+              <div class="mini-kpi"><span>Depletion (Base)</span><strong id="kpi-deplete">Month 8</strong></div>
               <div class="mini-kpi"><span>Share Price</span><strong class="c-green">1.000000</strong></div>
             </div>
             <div class="banner banner-emerald" id="donation-banner">
-              <strong>Inflation Attack Check:</strong> Even after a <code>$500,000</code> direct donation over a <code>1 wei</code> deposit, a <code>$100,000</code> victim LP recovers <code>$99,999.67</code> (&gt;99.999%) while the attacker loses <code>$499,999.67</code>.
+              <strong>Inflation Attack Check:</strong> Even after a <code>$500,000</code> direct donation over a <code>1 micro-USDG (0.000001 USDG)</code> deposit, a <code>$100,000</code> victim LP recovers <code>$99,999.67</code> (&gt;99.999%) while the attacker loses <code>$499,999.67</code>.
             </div>
           </div>
         </div>
@@ -264,7 +291,7 @@
       <section class="panel" id="panel-telemetry" role="tabpanel">
         <div class="toolbar">
           <div class="preset-group">
-            <span class="toolbar-label">Live Read-Only Verification ($0.00 Spend):</span>
+            <span class="toolbar-label">Live Read-Only Public RPC Verification:</span>
             <span class="chip chip-emerald" id="telemetry-verified-at">Snapshot embedded</span>
           </div>
           <div class="action-group">
@@ -308,11 +335,11 @@
                 </thead>
                 <tbody>
                   <tr><td>Unit: <code>MockUSDG</code> (EIP-2612, freeze, wipe, Ownable2Step)</td><td>3 tests</td><td class="c-green">PASS</td></tr>
-                  <tr><td>Unit: <code>USDGTreasuryVault</code> (offset, permit, freeze bypass, pause, EIP-712)</td><td>21 tests</td><td class="c-green">PASS</td></tr>
-                  <tr><td>Unit: <code>MilestoneStreamEscrow</code> (cliff, dispute, cancel, freeze, permit)</td><td>8 tests</td><td class="c-green">PASS</td></tr>
-                  <tr><td>Unit: <code>SecurityPrimitives</code> + <code>RobinhoodChainAdapter</code> (reentrancy, EOA, 2-step)</td><td>5 tests</td><td class="c-green">PASS</td></tr>
+                  <tr><td>Unit: <code>USDGTreasuryVault</code> (offset, permit, freeze bypass, pause, EIP-712, policy timelock)</td><td>24 tests</td><td class="c-green">PASS</td></tr>
+                  <tr><td>Unit: <code>MilestoneStreamEscrow</code> (cliff, dispute delay, arbiter separation, cancel, freeze)</td><td>9 tests</td><td class="c-green">PASS</td></tr>
+                  <tr><td>Unit: <code>SecurityPrimitives</code>, <code>Adapter</code> &amp; <code>Deploy.s.sol</code> guards</td><td>6 tests</td><td class="c-green">PASS</td></tr>
                   <tr><td>Fuzz: rounding, epoch cap, vesting, cancel, zero-sum dispute</td><td>5 × 512 = 2,560 runs</td><td class="c-green">PASS</td></tr>
-                  <tr><td>Invariant: <code>StdInvariant</code> (solvency, supply, shares, quarantine, peg)</td><td>7 invariants / 12,288 calls</td><td class="c-green">PASS (0 reverts)</td></tr>
+                  <tr><td>Invariant: <code>StdInvariant</code> (solvency, supply, shares, quarantine, timelocks, arbiter)</td><td>9 invariants / 12,288 calls</td><td class="c-green">PASS (0 reverts)</td></tr>
                 </tbody>
               </table>
             </div>
@@ -374,20 +401,42 @@
           </div>
         </div>
 
+        <div class="card mt-14">
+          <div class="card-head">
+            <h2>Solidity 0.8.27 (<code>cancun</code>) vs. Optional Arbitrum Stylus (Rust/WASM)</h2>
+            <span class="chip chip-cyan">Production Solidity · Gas Profiled</span>
+          </div>
+          <p class="hint">
+            Production contracts ship in <strong>Solidity 0.8.27 (<code>cancun</code>, <code>viaIR</code>)</strong> for Trail of Bits / Paxos auditability and native EIP-712/EIP-2612 parity across Arbitrum One (<code>42161</code>), Arbitrum Sepolia (<code>421614</code>), and Robinhood Chain (<code>4663</code>/<code>46630</code>). Stylus Rust/WASM is an optional future compute module for heavy off-storage math:
+          </p>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr><th>Workload</th><th>Measured Solidity Gas (<code>forge</code>)</th><th>Stylus (Rust/WASM) Fit</th><th>Design Choice</th></tr>
+              </thead>
+              <tbody>
+                <tr><td><code>disburseBatch</code> (1 / 10 / 50 cold recipients)</td><td class="mono">119,243 / 386,966 / 1,575,407</td><td>Marginal gain (storage &amp; ERC-20 I/O dominated)</td><td class="c-green">Solidity (optimal)</td></tr>
+                <tr><td>Epoch cap, 24h timelock &amp; quarantine ledger</td><td class="mono">Low (~20–45k state delta)</td><td>Extra WASM host-call overhead</td><td class="c-green">Solidity (optimal)</td></tr>
+                <tr><td>On-chain Merkle / Monte Carlo policy scorer</td><td class="mono">High compute in EVM loops</td><td>10–100× cheaper CPU / memory</td><td class="c-cyan">Optional Stylus module</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
         <div class="grid-2 mt-14">
           <div class="card">
             <div class="card-head">
               <h2>Feb 8, 2027 · 1-Command Testnet Deploy Guide</h2>
-              <span class="chip chip-amber">Dry-Run: 6,746,313 Gas</span>
+              <span class="chip chip-amber">Strict Env Guards · No Anvil PK Fallback</span>
             </div>
             <p class="hint">
-              Arbitrum Open House São Paulo submissions open <strong>2027-02-08T03:01Z</strong>. Use free faucet ETH only (never commit <code>.env</code>):
+              Arbitrum Open House São Paulo submissions open <strong>2027-02-08T03:01Z</strong>. <code>Deploy.s.sol</code> requires explicit <code>DEPLOYER_PRIVATE_KEY</code> and distinct <code>ARBITER_ADDRESS</code> (forbids <code>arbiter == deployer || arbiter == owner</code>):
             </p>
-            <pre># 1. Verify locally ($0)
-forge test && npm run test:sdk && node scripts/verify-chains.mjs
+            <pre># 1. Verify locally
+forge test --summary && npm run test:sdk && npm run ui:check
 
 # 2. Arbitrum Sepolia (official Paxos USDG auto-wired!)
-cp .env.example .env  # set testnet-only DEPLOYER_PRIVATE_KEY
+cp .env.example .env  # set testnet-only DEPLOYER_PRIVATE_KEY &amp; distinct ARBITER_ADDRESS
 forge script script/Deploy.s.sol:DeployPulseVault \
   --rpc-url arbitrum_sepolia --broadcast
 
@@ -402,10 +451,10 @@ forge script script/Deploy.s.sol:DeployPulseVault \
               <span class="chip chip-muted">Audit-Ready Transparency</span>
             </div>
             <ul class="hint" style="padding-left:18px; line-height:1.65; margin-bottom:0;">
-              <li><strong>Zero mainnet spend:</strong> All Foundry tests, fuzz runs, invariants, and dry-run deployments executed locally ($0.00). Live RPC checks are strictly read-only.</li>
-              <li><strong>Robinhood Chain Testnet USDG:</strong> Official Paxos USDG proxy is verified live on Robinhood Mainnet (<code>4663</code>) and Arbitrum Sepolia (<code>421614</code>); no canonical testnet USDG is published on <code>46630</code>, so <code>MockUSDG</code> handles testnet parity.</li>
-              <li><strong>External <code>wipeFrozenAddress(vault)</code> risk:</strong> If Paxos legally seizes balances directly inside a vault address, <code>lpAssets()</code> protects arithmetic against underflow and preserves bucket invariants, though socialized recovery requires governance off-chain reconciliation.</li>
-              <li><strong>Browser simulation:</strong> Tabs 1–3 mirror exact Solidity 6-decimal math client-side without requiring a wallet signature.</li>
+              <li><strong>Zero mainnet spend:</strong> All Foundry tests, fuzz runs, invariants, and deploy guards ran locally. Live RPC checks and optional EIP-1193 wallet connect are strictly read-only.</li>
+              <li><strong>Governance timelocks:</strong> Loosening <code>epochCap</code> (setting <code>0</code> unlimited, raising cap, or shortening window) requires <code>POLICY_DELAY = 24h</code>; escrow disputes enforce <code>arbiter != funder &amp;&amp; arbiter != recipient</code> plus <code>DISPUTE_DELAY = 24h</code>.</li>
+              <li><strong>Robinhood Chain Testnet USDG:</strong> Official Paxos USDG proxy is verified live on Robinhood Mainnet (<code>4663</code>) and Arbitrum Sepolia (<code>421614</code>); <code>MockUSDG</code> handles testnet parity on <code>46630</code>.</li>
+              <li><strong>External <code>wipeFrozenAddress(vault)</code> risk:</strong> If Paxos legally seizes balances directly inside a vault address, <code>lpAssets()</code> protects arithmetic against underflow and preserves bucket invariants; socialized recovery requires governance off-chain reconciliation.</li>
             </ul>
           </div>
         </div>
@@ -422,6 +471,6 @@ forge script script/Deploy.s.sol:DeployPulseVault \
       </footer>
     </main>
 
-    <script src="./app.js"></script>
+    <script type="module" src="./app.js"></script>
   </body>
 </html>

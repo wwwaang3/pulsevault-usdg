@@ -60,7 +60,7 @@ test("parseUsdg and formatUsdg preserve 6-decimal precision", () => {
 });
 
 test("ERC-4626 virtual-offset math prevents rounding theft under donation attack", () => {
-  const lpAfterDonation = 500_000_000_001n; // 1 wei + 500k USDG donation
+  const lpAfterDonation = 500_000_000_001n; // 1 micro-USDG (0.000001 USDG) + 500k USDG donation
   const totalShares = 1n;
   const victimDeposit = parseUsdg("100000");
   const shares = convertToShares(victimDeposit, lpAfterDonation, totalShares);
@@ -170,6 +170,15 @@ test("simulateMonteCarloRunway is reproducible for identical seeds", () => {
   assert.deepEqual(r1, r2);
   assert.ok(r1.p10RunwayMonths <= r1.p50RunwayMonths);
   assert.ok(r1.p50RunwayMonths <= r1.p90RunwayMonths);
+  assert.equal(r1.monthlyBands.length, 18);
+  for (const band of r1.monthlyBands) {
+    assert.ok(band.p10Usdg <= band.p50Usdg);
+    assert.ok(band.p50Usdg <= band.p90Usdg);
+  }
+  const finalBand = r1.monthlyBands[r1.monthlyBands.length - 1]!;
+  assert.equal(finalBand.p10Usdg, r1.p10EndingUsdg);
+  assert.equal(finalBand.p50Usdg, r1.p50EndingUsdg);
+  assert.equal(finalBand.p90Usdg, r1.p90EndingUsdg);
 });
 
 test("simulateMonteCarloRunway zero volatility matches deterministic depletion month", () => {
